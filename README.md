@@ -4,12 +4,12 @@
 
 CamGrid puts all ~980 NYC Department of Transportation cameras on one dark map. Click any dot to watch that intersection live, pin several feeds to a control-room wall, or turn on Patrol and let it jump across the city by itself. It's a single Python file with no installs.
 
-![CamGrid: Central Park West @ 72 St](docs/images/central-park-west.jpg)
+![CamGrid: Central Park West @ 72 St](central-park-west.jpg)
 
 <p align="center">
-  <img src="docs/images/bqe-congress-st.jpg" width="32%" alt="BQE westbound at Congress St, Brooklyn">
-  <img src="docs/images/7th-ave-57th-st.jpg" width="32%" alt="7 Ave @ 57 St, Manhattan">
-  <img src="docs/images/flushing-ave.jpg" width="32%" alt="Flushing Ave @ Fresh Pond Rd, Queens">
+  <img src="bqe-congress-st.jpg" width="32%" alt="BQE westbound at Congress St, Brooklyn">
+  <img src="7th-ave-57th-st.jpg" width="32%" alt="7 Ave @ 57 St, Manhattan">
+  <img src="flushing-ave.jpg" width="32%" alt="Flushing Ave @ Fresh Pond Rd, Queens">
 </p>
 <p align="center"><sub>BQE at Congress St (Brooklyn) · 7 Ave @ 57 St (Manhattan) · Flushing Ave @ Fresh Pond Rd (Queens)</sub></p>
 
