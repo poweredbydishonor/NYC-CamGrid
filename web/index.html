@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CamGrid • U.S. traffic cameras</title><link rel="stylesheet" href="/vendor/leaflet.css"><link rel="stylesheet" href="/style.css">
+<script defer src="/vendor/leaflet.js"></script><script defer src="/vendor/hls.light.min.js"></script><script defer src="/app.js"></script></head>
+<body><main>
+<div id="map" aria-label="Traffic camera map"></div>
+<aside id="directory">
+<header><h1>CamGrid <span>US</span></h1><button id="collapse" aria-label="Collapse camera directory" aria-expanded="true">−</button></header>
+<div id="controls">
+<label for="region">Coverage</label><select id="region"><option value="">United States</option></select>
+<nav aria-label="Priority states"><button data-region="Missouri">Missouri</button><button data-region="Ohio">Ohio</button><button data-region="">Nationwide</button></nav>
+<div id="boroughs" hidden><label for="borough">New York area</label><select id="borough"><option value="">All areas</option></select></div>
+<label for="query">Find a camera</label><input id="query" type="search" placeholder="Road, intersection or city" autocomplete="off">
+<p id="summary" role="status">Loading the camera directory…</p>
+<div id="list"></div>
+<div class="pager"><button id="prev" aria-label="Previous results">‹</button><span id="page"></span><button id="next" aria-label="Next results">›</button></div>
+<a id="regionLink" hidden target="_blank" rel="noopener noreferrer">Open agency map ↗</a><p id="coverageNote" hidden></p>
+<footer><button id="patrol" aria-pressed="false">Patrol</button><button id="wallBtn" aria-expanded="false">Wall (0)</button><button id="clear">Clear pins</button></footer>
+</div></aside>
+<section id="viewer" hidden aria-label="Camera viewer"><header><strong id="mediaLabel"></strong><button id="close" aria-label="Close viewer">×</button></header>
+<div id="viewMedia" class="media"></div><h2 id="camName"></h2><p id="details"></p><div class="actions"><button id="pin">Pin to wall</button><button id="format" hidden>Show snapshot</button><button id="zoom">Zoom map</button><a id="source" target="_blank" rel="noopener noreferrer">Open publisher ↗</a></div></section>
+<section id="wall" hidden aria-label="Pinned camera wall"><div id="wallGrid"></div></section>
+</main></body></html>

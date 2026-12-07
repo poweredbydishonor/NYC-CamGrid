@@ -1,0 +1,121 @@
+{
+  "national": [
+    "511.alaska.gov",
+    "511.idaho.gov",
+    "511ga.org",
+    "511pa.com",
+    "511wi.gov",
+    "atmsqf.iowadot.gov",
+    "az511.com",
+    "az511.gov",
+    "cctv.austinmobility.io",
+    "cctv.travelmidwest.com",
+    "cdn.jwplayer.com",
+    "cocam.carsprogram.org",
+    "cwwp2.dot.ca.gov",
+    "dot511.nebraska.gov",
+    "drivenc.gov",
+    "fl511.com",
+    "images-dim.divas.cloud",
+    "images.wsdot.wa.gov",
+    "its.act.pr.gov",
+    "kscam.carsprogram.org",
+    "mcleansfs1.us-east-1.skyvdn.com",
+    "mcleansfs2.us-east-1.skyvdn.com",
+    "mcleansfs3.us-east-1.skyvdn.com",
+    "mcleansfs4.us-east-1.skyvdn.com",
+    "mcleansfs5.us-east-1.skyvdn.com",
+    "mdotjboss.state.mi.us",
+    "micamerasimages.net",
+    "mt.cdn.iteris-atis.com",
+    "nvroads.com",
+    "public.carsprogram.org",
+    "s18.us-east-1.skyvdn.com",
+    "s19.us-east-1.skyvdn.com",
+    "s20.us-east-1.skyvdn.com",
+    "sd.cdn.iteris-atis.com",
+    "servicev5.nmroads.com",
+    "snapshot.vdotcameras.com",
+    "snapshots.divas.cloud",
+    "stream.oktraffic.org",
+    "streamingjxn1.mdottraffic.com",
+    "streamingjxn2.mdottraffic.com",
+    "streamingjxn4.mdottraffic.com",
+    "streamingjxn5.mdottraffic.com",
+    "streamingjxn6.mdottraffic.com",
+    "strmr10.sha.maryland.gov",
+    "strmr3.sha.maryland.gov",
+    "strmr5.sha.maryland.gov",
+    "tripcheck.com",
+    "udottraffic.utah.gov",
+    "video.deldot.gov",
+    "video.dot.state.mn.us",
+    "vtc1.roadsummary.com",
+    "vtc2.roadsummary.com",
+    "vtc3.roadsummary.com",
+    "websvc.coloradosprings.gov",
+    "wink.njta.com",
+    "www.511la.org",
+    "www.ctroads.org",
+    "www.dot.nd.gov",
+    "www.dot.ri.gov",
+    "www.kcscout.net",
+    "www.lakecountypassage.com",
+    "www.maine.gov",
+    "www.newengland511.org",
+    "www.nps.gov",
+    "www.seattle.gov",
+    "www.trimarc.org",
+    "www.tripcheck.com",
+    "wzmedia.dot.ca.gov"
+  ],
+  "algotraffic": [
+    "api.algotraffic.com",
+    "cdn3.wowza.com"
+  ],
+  "ohgo": [
+    "itscameras.dot.state.oh.us",
+    "www.trimarc.org"
+  ],
+  "mo-images": [
+    "traveler.modot.org"
+  ],
+  "mo-video": [
+    "s2.ozarkstrafficoneview.com",
+    "sfs03-traveler.modot.mo.gov",
+    "traveler.modot.org"
+  ],
+  "nysdot": [
+    "nyctmc.org",
+    "public.carsprogram.org",
+    "s51.nysdot.skyvdn.com",
+    "s52.nysdot.skyvdn.com",
+    "s53.nysdot.skyvdn.com",
+    "s7.nysdot.skyvdn.com",
+    "s9.nysdot.skyvdn.com"
+  ],
+  "mass511": [
+    "public.carsprogram.org"
+  ],
+  "wydot": [
+    "www.wyoroad.info"
+  ],
+  "regional": [
+    "cctv.cdn.goakamai.org",
+    "cctv.trafficview.org",
+    "cdn3.wowza.com",
+    "itscameras.dot.state.oh.us",
+    "s2.ozarkstrafficoneview.com",
+    "sfs01-traveler.modot.mo.gov",
+    "sfs03-traveler.modot.mo.gov",
+    "traffic.houstontranstar.org",
+    "www.houstontranstar.org"
+  ],
+  "nyc": [
+    "webcams.nyctmc.org",
+    "nyctmc.org"
+  ],
+  "oktraffic": [
+    "stream.oktraffic.org"
+  ]
+}
