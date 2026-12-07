@@ -9,13 +9,16 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import webbrowser
+from contextlib import closing
 from collections import OrderedDict
 from time import monotonic, time
 from pathlib import Path
-from routes import RoutePlanner, InputError, PointIndex
+from routes import RoutePlanner, InputError, PointIndex, AddressUnavailable
 import conditions
+import mobility
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -25,9 +28,15 @@ from providers import clean_url
 
 PORT = 8777
 ASSETS = {
+    '/vendor/protomaps-leaflet.js': ('web/vendor/protomaps-leaflet.js','text/javascript'),
+    '/basemap.js': ('web/basemap.js','text/javascript'),
     '/': ('web/index.html', 'text/html; charset=utf-8'),
     '/index.html': ('web/index.html', 'text/html; charset=utf-8'),
+    '/trip-progress.js': ('web/trip-progress.js', 'text/javascript'),
     '/workspace.js': ('web/workspace.js','text/javascript'),
+    '/layers.js': ('web/layers.js', 'text/javascript'),
+    '/flock-regions.json': ('data/flock-regions.json', 'application/json'),
+    '/service-areas.json': ('data/service-areas.json', 'application/json'),
     '/app.js': ('web/app.js', 'text/javascript'),
     '/style.css': ('web/style.css', 'text/css'),
     '/vendor/leaflet.js': ('web/vendor/leaflet.js','text/javascript'),
@@ -36,7 +45,7 @@ ASSETS = {
     '/states.json': ('data/states.json', 'application/json'),
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' blob: data: https://server.arcgisonline.com https://tile.openstreetmap.org; "
+       "img-src 'self' blob: data:; "
        "connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; "
        "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 URI = re.compile(r'(?<=URI=")[^"]+(?=")')
@@ -149,6 +158,15 @@ def publisher_error(exc):
         return 502, 'Publisher returned unsupported media'
     return 502, 'Could not reach publisher'
 
+def bundled_tile(z, x, y):
+    """Leaflet requests XYZ. MBTiles stores rows from the south edge of the world."""
+    uri = (ROOT/'data/us-roads.mbtiles').as_uri()+'?mode=ro&immutable=1'
+    with closing(sqlite3.connect(uri,uri=True)) as db:
+        return db.execute(
+            'SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?',
+            (z,x,(1<<z)-1-y)
+        ).fetchone()
+
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     def __init__(self, address):
@@ -158,6 +176,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.refresh_status = {'checked':None,'state':'Bundled directory'}
         self.shutdown_event = threading.Event()
         self.route_slots = threading.BoundedSemaphore(4)
+        self.layer_slots = threading.BoundedSemaphore(6)
         self.planner = None
         self.install_catalog(read_catalog(self.cache_path))
         self.slots = threading.BoundedSemaphore(24)
@@ -234,10 +253,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(403,b'Origin mismatch','text/plain')
         if self.headers.get_content_type()!='application/json':
             return self.send(415,b'Expected JSON','text/plain')
-        if self.path not in ('/api/route','/api/weather','/api/work','/api/inventory'):
+        layer_request = self.path in ('/api/mobility', '/api/service-detail', '/api/flock-region')
+        if not layer_request and self.path not in ('/api/route','/api/weather','/api/work','/api/inventory'):
             return self.send(404,b'Unknown route','text/plain')
-        if not self.server.route_slots.acquire(timeout=3):
-            return self.send(503,b'Planner busy. Try again shortly.','text/plain')
+        slots = self.server.layer_slots if layer_request else self.server.route_slots
+        if not slots.acquire(timeout=3):
+            return self.send(503,b'Service busy. Try again shortly.','text/plain')
         try:
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=4096:raise InputError('Invalid request size.')
@@ -245,6 +266,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(body,dict):raise InputError('Expected a JSON object.')
             if self.path=='/api/route':
                 result=self.server.planner.plan(body)
+            elif self.path == '/api/mobility':
+                result = mobility.report(body.get('source'), body.get('area', ''))
+            elif self.path == '/api/service-detail':
+                result = mobility.service_detail(body.get('area'), body.get('mode'), body.get('id'))
+            elif self.path == '/api/flock-region':
+                result = conditions.flock_region(body.get('state'))
             elif self.path=='/api/inventory':
                 result=conditions.inventory(body.get('state'))
             else:
@@ -253,12 +280,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200,json.dumps(result,separators=(',',':')).encode(),'application/json')
         except (BrokenPipeError,ConnectionResetError):
             pass
+        except AddressUnavailable as err:
+            self.send(503,str(err).encode(),'text/plain')
         except InputError as err:
             self.send(400,str(err).encode(),'text/plain')
         except (KeyError,IndexError,TypeError,ValueError,OSError):
             self.send(502,b'Service unavailable. Try again shortly.','text/plain')
         finally:
-            self.server.route_slots.release()
+            slots.release()
 
     def do_GET(self):
         try:
@@ -274,6 +303,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get('Host') not in self.server.viewer_hosts:
             return self.send(403,b'Local access only','text/plain')
         path = urlsplit(self.path).path
+        if path.startswith('/basemap/'):
+            match = re.fullmatch(r'/basemap/us-2026-1/([0-6])/(\d{1,2})/(\d{1,2})\.pbf',path)
+            if not match:
+                return self.send(404,b'Unknown map tile','text/plain')
+            z,x,y=map(int,match.groups())
+            if x>=1<<z or y>=1<<z:
+                return self.send(404,b'Invalid map coordinates','text/plain')
+            try:
+                row=bundled_tile(z,x,y)
+            except sqlite3.Error:
+                return self.send(503,b'Bundled map is missing or damaged. Restore data/us-roads.mbtiles.','text/plain')
+            # An empty protobuf tile is valid for ocean with no mapped features.
+            return self.send(200,row[0] if row else b'','application/vnd.mapbox-vector-tile',
+                             {'Content-Encoding':'gzip'} if row else None,cache='public, max-age=86400')
         tile = re.fullmatch(r'/tiles/(base|labels)/([0-9]{1,2})/([0-9]{1,5})/([0-9]{1,5})', path)
         if tile:
             theme, z, x, y = tile.groups()

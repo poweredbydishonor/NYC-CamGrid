@@ -149,3 +149,41 @@ def inventory(state):
         if count is None:raise ValueError('Incomplete count')
         return {'count':int(count),'source':'OpenStreetMap · Geofabrik Taginfo','asOf':data['data_until']}
     return cached(('inventory',state),3600,load)
+
+
+def regional_tags(state):
+    area = state.lower().replace(' ', '-')
+    path = 'north-america/us' + ('/' + area if area else '')
+    return 'https://taginfo.geofabrik.de/' + path + '/api/4/tag/'
+
+
+def flock_devices(state):
+    query = urlencode({'key':'manufacturer', 'value':'Flock Safety'})
+    report = fetch_json(regional_tags(state) + 'stats?' + query, limit=50000, timeout=8)
+    nodes = next((row['count'] for row in report['data'] if row['type'] == 'nodes'), None)
+    if nodes is None:
+        raise ValueError('Missing manufacturer count')
+    return {'count':int(nodes), 'asOf':report['data_until'], 'readers':None}
+
+
+def flock_count(state):
+    """Count tagged devices. Show the ALPR subset only when the same dataset publishes it."""
+    result = flock_devices(state)
+    if result['count'] == 0:
+        return dict(result, readers=0)
+    query = urlencode({'key':'surveillance:type', 'value':'ALPR', 'filter':'nodes', 'page':1, 'rp':250})
+    try:
+        report = fetch_json(regional_tags(state) + 'combinations?' + query, limit=250000, timeout=8)
+        if result['asOf'] == report['data_until']:
+            result['readers'] = next((r['together_count'] for r in report['data']
+                                      if r['other_key']=='manufacturer' and r['other_value']=='Flock Safety'), None)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return result
+
+
+def flock_region(state):
+    regions = json.loads((ROOT / 'data/regions.json').read_bytes())
+    if not isinstance(state, str) or (state and state not in regions):
+        raise InputError('Choose a listed jurisdiction.')
+    return cached(('flock-region', state), 3600, lambda: flock_count(state))

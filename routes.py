@@ -28,13 +28,16 @@ class SameHost(HTTPRedirectHandler):
             raise ValueError('Unexpected service redirect')
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
-def fetch_json(url,limit=12_000_000,timeout=14):
-    request=Request(url,headers={'User-Agent':CONTACT,'Accept':'application/json, application/geo+json'})
+def fetch_bytes(url,limit,timeout,accept='*/*'):
+    request=Request(url,headers={'User-Agent':CONTACT,'Accept':accept})
     with build_opener(SameHost()).open(request,timeout=timeout) as r:
         raw=r.read(limit+1)
     if len(raw)>limit:
         raise ValueError('Service response too large')
-    return json.loads(raw)
+    return raw
+
+def fetch_json(url,limit=12_000_000,timeout=14):
+    return json.loads(fetch_bytes(url,limit,timeout,'application/json, application/geo+json'))
 
 def norm(s):
     text=unicodedata.normalize('NFKD',s.casefold())
@@ -59,33 +62,133 @@ def places():
                 by_name[spelling].append(rec)
     return full,by_name
 
-geo_lock=threading.Lock()
-last_geo=0.0
+@lru_cache(maxsize=1)
+def zip_areas():
+    with gzip.open(ROOT / 'data/zip-areas.json.gz', 'rt') as source:
+        return json.load(source)
+
+
+def local_city(query):
+    states, names = places()
+    key = norm(re.sub(r',?\s+(?:United States(?: of America)?|USA|US)$', '', query, flags=re.I))
+    key = re.sub(r' \d{5}(?:\d{4})?$', '', key)
+    for state in sorted(states, key=len, reverse=True):
+        if key.endswith(' ' + state):
+            key = key[:-len(state)] + states[state]
+            break
+    found = names.get(key) or names.get(re.sub(r'^saint ', 'st ', key)) or []
+    return sorted(found, key=lambda point: point['label'])[:55]
+
+
+def census_address(query):
+    data = fetch_json('https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?' +
+                      urlencode({'address': query, 'benchmark': 'Public_AR_Current', 'format': 'json'}),
+                      limit=200000, timeout=6)
+    return [dict(point_name(row['matchedAddress'], row['coordinates']['x'], row['coordinates']['y']),
+                 source='U.S. Census address range') for row in data['result']['addressMatches'][:8]
+            if valid_point(row['coordinates']['x'], row['coordinates']['y'])]
+
+
+def landmark(query):
+    name, comma, locality = query.partition(',')
+    nearby = local_city(locality.strip()) if comma else []
+    if len(nearby) != 1 or len(name.strip()) < 3:
+        return []
+    url = 'https://en.wikipedia.org/w/api.php?' + urlencode({
+        'action':'query', 'titles':name.strip(), 'prop':'coordinates', 'format':'json', 'redirects':1})
+    pages = fetch_json(url, limit=64000, timeout=5)['query']['pages']
+    for page in pages.values():
+        for coords in page.get('coordinates', []):
+            lat, lon = coords['lat'], coords['lon']
+            city = nearby[0]
+            if valid_point(lon, lat) and abs(lat-city['lat']) < .5 and abs(lon-city['lon']) < .7:
+                return [dict(point_name(page['title'] + ', ' + city['label'], lon, lat),
+                             source='Wikipedia landmark', confirm=True)]
+    return []
+
+
+geo_lock = threading.Lock()
+last_geo = 0.0
+
+
+def osm_search(query):
+    global last_geo
+    with geo_lock:
+        time.sleep(max(0, 1.1 - (time.monotonic() - last_geo)))
+        try:
+            rows = fetch_json('https://nominatim.openstreetmap.org/search?' +
+                              urlencode({'q':query, 'format':'jsonv2', 'countrycodes':'us,pr', 'limit':5}),
+                              limit=100000, timeout=6)
+        finally:
+            last_geo = time.monotonic()
+    return [dict(point_name(row['display_name'], float(row['lon']), float(row['lat'])),
+                 source='OpenStreetMap', confirm=True) for row in rows]
+
+
+def photon_search(query):
+    data = fetch_json('https://photon.komoot.io/api/?' + urlencode({'q':query, 'limit':6, 'lang':'en'}),
+                      limit=150000, timeout=6)
+    matches = []
+    for feature in data['features']:
+        props = feature['properties']
+        if str(props.get('countrycode', '')).upper() not in ('US','PR'):
+            continue
+        lon, lat = feature['geometry']['coordinates'][:2]
+        street = ' '.join(filter(None, (props.get('housenumber'), props.get('street'))))
+        parts = (props.get('name'), street, props.get('city'), props.get('state'), props.get('postcode'))
+        label = ', '.join(dict.fromkeys(filter(None, parts)))
+        if label and valid_point(lon, lat):
+            matches.append(dict(point_name(label, lon, lat), source='Photon / OpenStreetMap', confirm=True))
+    return matches
+
+
+class LookupMiss(Exception):
+    pass
+
+
+class AddressUnavailable(OSError):
+    pass
+
 
 @lru_cache(maxsize=256)
-def resolve(query):
-    global last_geo
-    coord=re.fullmatch(r'\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*',query)
-    if coord:
-        lat,lon=map(float,coord.groups())
-        if not valid_point(lon,lat):raise InputError('Enter valid latitude, longitude coordinates.')
-        return [point_name(query,lon,lat)]
-    lookup,local=places()
-    key=norm(query)
-    for name,code in lookup.items():
-        if key.endswith(' '+name):
-            key=key[:-len(name)]+code
-            break
-    if key in local:
-        return sorted(local[key],key=lambda p:p['label'])[:55]
-    with geo_lock:
-        time.sleep(max(0,1.1-(time.monotonic()-last_geo)))
+def online_place(query):
+    numbered = re.match(r'^\d+[A-Za-z]?\s+\S', query)
+    services = (census_address, osm_search, photon_search) if numbered else (landmark, osm_search, photon_search)
+    failures = 0
+    for service in services:
         try:
-            rows=fetch_json('https://nominatim.openstreetmap.org/search?'+urlencode(
-                {'q':query,'format':'jsonv2','countrycodes':'us,pr','limit':5}),limit=100000)
-        finally:
-            last_geo=time.monotonic()
-    return [point_name(r['display_name'],float(r['lon']),float(r['lat'])) for r in rows]
+            matches = service(query)
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            failures += 1
+            continue
+        if matches:
+            return matches
+    if failures:
+        raise AddressUnavailable('Address lookup was incomplete. Retry or use Pick on map.')
+    raise LookupMiss()
+
+
+def resolve(query):
+    coord = re.fullmatch(r'\s*([+-]?\d+(?:\.\d+)?)\s*(?:[,;]|\s)\s*([+-]?\d+(?:\.\d+)?)\s*', query)
+    if coord:
+        lat, lon = map(float, coord.groups())
+        if not valid_point(lon, lat):
+            raise InputError('Enter valid latitude, longitude coordinates.')
+        return [point_name(query, lon, lat)]
+    postal = re.fullmatch(r'(\d{5})(?:-\d{4})?', query)
+    if postal:
+        code = postal.group(1)
+        if code in zip_areas():
+            lat, lon = zip_areas()[code]
+            return [point_name('ZIP area ' + code, lon, lat)]
+    local = local_city(query)
+    if local:
+        return local
+    try:
+        return online_place(query)
+    except LookupMiss:
+        return []
+
 
 def resolve_input(value):
     if isinstance(value,dict):
@@ -159,8 +262,8 @@ class RoutePlanner:
     def plan(self,body):
         start=resolve_input(body.get('start'));end=resolve_input(body.get('end'))
         if not start or not end:
-            raise InputError(('Starting location' if not start else 'Destination')+' could not be found. Try adding a state or ZIP code.')
-        if len(start)!=1 or len(end)!=1:
+            raise InputError(('Starting location' if not start else 'Destination')+' could not be found. Add a city and state, or use Pick on map.')
+        if len(start)!=1 or len(end)!=1 or start[0].get('confirm') or end[0].get('confirm'):
             return {'choices':{'start':start,'end':end}}
         p,q=start[0],end[0]
         a,b=(p['lon'],p['lat']),(q['lon'],q['lat'])
