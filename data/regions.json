@@ -1,0 +1,210 @@
+{
+  "Alabama": [
+    "AL",
+    "https://algotraffic.com/"
+  ],
+  "Alaska": [
+    "AK",
+    "https://511.alaska.gov/"
+  ],
+  "Arizona": [
+    "AZ",
+    "https://az511.gov/"
+  ],
+  "Arkansas": [
+    "AR",
+    "https://www.idrivearkansas.com/"
+  ],
+  "California": [
+    "CA",
+    "https://quickmap.dot.ca.gov/"
+  ],
+  "Colorado": [
+    "CO",
+    "https://www.cotrip.org/"
+  ],
+  "Connecticut": [
+    "CT",
+    "https://www.ctroads.org/map"
+  ],
+  "Delaware": [
+    "DE",
+    "https://tmc.deldot.gov/datamap/"
+  ],
+  "District of Columbia": [
+    "DC",
+    "https://www.trafficview.org/live_traffic/"
+  ],
+  "Florida": [
+    "FL",
+    "https://fl511.com/"
+  ],
+  "Georgia": [
+    "GA",
+    "https://511ga.org/"
+  ],
+  "Hawaii": [
+    "HI",
+    "https://goakamai.org/cameras/"
+  ],
+  "Idaho": [
+    "ID",
+    "https://511.idaho.gov/"
+  ],
+  "Illinois": [
+    "IL",
+    "https://idot.illinois.gov/travel-and-maps.html"
+  ],
+  "Indiana": [
+    "IN",
+    "https://511in.org/"
+  ],
+  "Iowa": [
+    "IA",
+    "https://iowadot.gov/travel-tools/iowa-511/511-data-feeds"
+  ],
+  "Kansas": [
+    "KS",
+    "https://www.kandrive.gov/"
+  ],
+  "Kentucky": [
+    "KY",
+    "https://goky.ky.gov/"
+  ],
+  "Louisiana": [
+    "LA",
+    "https://www.511la.org/"
+  ],
+  "Maine": [
+    "ME",
+    "https://www.newengland511.org/region/Maine"
+  ],
+  "Maryland": [
+    "MD",
+    "https://chart.maryland.gov/DataFeeds/GetDataFeeds"
+  ],
+  "Massachusetts": [
+    "MA",
+    "https://www.mass511.com/"
+  ],
+  "Michigan": [
+    "MI",
+    "https://mdotjboss.state.mi.us/MiDrive/map"
+  ],
+  "Minnesota": [
+    "MN",
+    "https://511mn.org/"
+  ],
+  "Mississippi": [
+    "MS",
+    "https://www.mdottraffic.com/default.aspx?fullsite=1"
+  ],
+  "Missouri": [
+    "MO",
+    "https://traveler.modot.org/map/"
+  ],
+  "Montana": [
+    "MT",
+    "https://www.511mt.net/"
+  ],
+  "Nebraska": [
+    "NE",
+    "https://www.511.nebraska.gov/"
+  ],
+  "Nevada": [
+    "NV",
+    "https://www.nvroads.com/"
+  ],
+  "New Hampshire": [
+    "NH",
+    "https://www.newengland511.org/"
+  ],
+  "New Jersey": [
+    "NJ",
+    "https://www.njta.gov/travel-resources/camera-list/"
+  ],
+  "New Mexico": [
+    "NM",
+    "https://nmroads.com/"
+  ],
+  "New York": [
+    "NY",
+    "https://511ny.org/"
+  ],
+  "North Carolina": [
+    "NC",
+    "https://drivenc.gov/"
+  ],
+  "North Dakota": [
+    "ND",
+    "https://travel.dot.nd.gov/"
+  ],
+  "Ohio": [
+    "OH",
+    "https://www.ohgo.com/"
+  ],
+  "Oklahoma": [
+    "OK",
+    "https://oktraffic.org/"
+  ],
+  "Oregon": [
+    "OR",
+    "https://www.tripcheck.com/"
+  ],
+  "Pennsylvania": [
+    "PA",
+    "https://www.511pa.com/"
+  ],
+  "Puerto Rico": [
+    "PR",
+    "https://its.act.pr.gov/"
+  ],
+  "Rhode Island": [
+    "RI",
+    "https://www.dot.ri.gov/travel/"
+  ],
+  "South Carolina": [
+    "SC",
+    "https://www.511sc.org/"
+  ],
+  "South Dakota": [
+    "SD",
+    "https://www.sd511.org/"
+  ],
+  "Tennessee": [
+    "TN",
+    "https://smartway.tn.gov/"
+  ],
+  "Texas": [
+    "TX",
+    "https://drivetexas.org/"
+  ],
+  "Utah": [
+    "UT",
+    "https://udottraffic.utah.gov/"
+  ],
+  "Vermont": [
+    "VT",
+    "https://www.newengland511.org/region/Vermont"
+  ],
+  "Virginia": [
+    "VA",
+    "https://511.vdot.virginia.gov/"
+  ],
+  "Washington": [
+    "WA",
+    "https://wsdot.com/travel/real-time/traffic-map"
+  ],
+  "West Virginia": [
+    "WV",
+    "https://www.wv511.org/"
+  ],
+  "Wisconsin": [
+    "WI",
+    "https://511wi.gov/"
+  ],
+  "Wyoming": [
+    "WY",
+    "https://www.wyoroad.info/pls/Browse/WRR.Cameras"
+  ]
+}
