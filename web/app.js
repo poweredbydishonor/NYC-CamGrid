@@ -68,7 +68,7 @@ function renderMap() {
       const style=cameraStyle[cameraKind(c)];
       const marker=L.circleMarker([c.lat,c.lon],{radius:5,weight:1,color:'#14202a',fillColor:style.color,fillOpacity:1}).addTo(dots);
       marker.bindTooltip(textNode('span',c.name+' · '+style.name));
-      marker.on('click',()=>openCamera(c));
+      marker.on('click',()=>selectCamera(c));
     } else {
       const center = L.latLngBounds(views.map(c=>[c.lat,c.lon]));
       const options = cameraCluster(views);
@@ -99,7 +99,7 @@ function listResults() {
     const checked=recent.get(c.id);
     const last=checked && Date.now()-checked.time<120000 ? ({failed:' · unavailable on last try',image:' · snapshot received',hls:' · played here'})[checked.kind] : '';
     b.appendChild(textNode('small',c.state+' · '+label(c)+(last||'')));
-    b.onclick=()=>openCamera(c,true); list.appendChild(b);
+    b.onclick=()=>selectCamera(c,true); list.appendChild(b);
   }
   if (!rows.length) list.appendChild(textNode('p','No matching cameras.'));
   el('prev').disabled=page===0; el('next').disabled=start+pageSize>=rows.length;
@@ -335,6 +335,9 @@ function openCamera(c,zoom=false,onResult){
   el('format').hidden=!c.hasStill;el('format').textContent='Show snapshot';
   el('camName').textContent=c.name;el('mediaLabel').textContent=label(c);
   el('details').textContent=[c.state,c.area,c.agency!==c.state?'Published by '+c.agency:null,coord(c)?c.lat.toFixed(4)+', '+c.lon.toFixed(4):'Coordinates unavailable'].filter(Boolean).join(' · ');
+  el('cameraFacing').textContent='Reported facing · '+(c.facing||'Unpublished');
+  el('addCameraStop').disabled=!coord(c);
+  el('addCameraStop').hidden=workspaceTab!=='camera';
   el('source').href=c.publisher;el('zoom').disabled=!coord(c);
   el('pin').textContent=pins.includes(c.id)?'Pinned ✓':'Pin to wall';
   stopViewer=media(el('viewMedia'),c,false,onResult);
@@ -384,12 +387,23 @@ document.onkeydown=e=>{if(e.key==='Escape'){if(patrol)el('patrol').click();close
 
 async function jsonFile(url){const r=await fetch(url);if(!r.ok)throw Error();return r.json();}
 
+const compassPoints = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+function compassHeading(degrees) {
+  return compassPoints[Math.round(degrees / 22.5) % 16]+' ('+Number(degrees.toFixed(1))+'°)';
+}
+function readerFacing(properties) {
+  const bearings = Array.isArray(properties?.directions) ? properties.directions : [];
+  const values = [...new Set([properties?.direction, ...bearings].filter(v => v != null && v !== ''))];
+  return values.map(v => Number.isFinite(Number(v)) && Number(v)>=0 && Number(v)<=360 ? compassHeading(Number(v)) : String(v)).join(', ')
+    || properties?.directionCardinal || 'Unpublished';
+}
+
 function nodePopup(properties) {
   const fields = document.createElement('dl');
   fields.className = 'nodePopup';
   for (const [key, label] of [['brand','Brand'], ['operator','Operator'],
     ['surveillanceZone','Surveillance zone'], ['direction','Direction']]) {
-    const value = properties?.[key];
+    const value = key==='direction' ? readerFacing(properties) : properties?.[key];
     fields.append(textNode('dt', label), textNode('dd', value == null || value === '' ? '—' : value));
   }
   return fields;
@@ -432,7 +446,11 @@ async function loadUsNodes() {
     for (let i = markers.length - 1; i >= 0; i--) {
       const marker = markers[i], latlng = marker.getLatLng();
       if (bounds.contains(latlng) && map.latLngToContainerPoint(latlng).distanceTo(point) <= radius) {
-        marker.fire('click', {latlng, originalEvent:event}, true);
+        if (selectingCameraStops()) {
+          const props=marker.feature.properties || {};
+          addCameraStop({name:[props.brand,props.operator].filter(Boolean).join(' · ') || 'Reader location',
+            lat:latlng.lat,lon:latlng.lng});
+        } else marker.fire('click', {latlng, originalEvent:event}, true);
         event.stopPropagation();
         return;
       }

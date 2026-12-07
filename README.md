@@ -18,7 +18,11 @@ Locally, run `python3 NYC_CamGrid.py` or double-click **run_camgrid.bat** on Win
 
 CamGrid serves its default map from `data/us-roads.mbtiles`, included in the repository. It draws primary and secondary roads, populated places, coastlines, and major lakes as you pan and zoom. The app also draws the bundled state outlines, camera markers, and the active route. The map works as soon as the CamGrid server is reachable. In Codespaces your browser needs a connection to the running Codespace.
 
-For more street-level detail, open **Sources → Map → Add online Esri street detail**. If an online tile fails, the viewer switches back to the bundled map. Neighborhood streets and driveways have limited coverage in the bundled dataset. New driving routes, external address searches, live cameras, and live conditions still require their respective services.
+Detailed Esri streets and road labels are enabled by default, including neighborhood zoom. Change the setting under **Sources → Map**. The bundled map remains visible where online tiles are unavailable. Driving routes, address searches and live feeds require their respective services.
+
+## Drive between camera points
+
+In **Cameras → Camera path**, choose **Select stops** and click camera dots in driving order. Directory rows also select traffic cameras. Zoom into a cluster to choose an individual view. Each leg follows a driving route and shows its road miles and estimated time. The total appears when all legs are available. Use **Undo last**, **Fit path**, or **Retry leg** to adjust the path. **Done selecting** returns to normal map clicks. Camera details show reported facing where the publisher supplies it. Reader details show the mapped compass directions.
 
 ## Map layers and public services
 
@@ -46,6 +50,8 @@ A camera cluster has a colored ring showing the mix of feed types. Open a feed f
 | Airline flights | Reports with recognized passenger-airline flight numbers within 100 nautical miles of the selected area. The directory includes 643 U.S. metro and airport areas | Every 3 minutes, subject to the publisher’s quota |
 
 The map removes aircraft positions older than five minutes, local transit positions older than six minutes, and intercity train positions older than twenty minutes. Source failures and check times appear in the layer panel. The browser pauses polling when hidden. The viewer draws the coordinates reported by the provider without animating a guessed path between fixes.
+
+Select a bus or train for its trip origin, destination, next reported stop and position time. A moving dashed line runs toward the vehicle along recent reported positions. With one position and a published heading, a short indicator shows that heading. Missing endpoints and stationary or unconfirmed movement are identified in the popup.
 
 Selecting a flight checks adsbdb for its **listed route**. A callsign reference can differ from a particular day’s destination and supplies no arrival estimate. For scheduled and estimated arrivals from an active flight record, a Codespace owner can configure their own **AVIATIONSTACK_ACCESS_KEY** as a Codespaces secret and restart the app with that variable available. Results depend on the provider plan and its records. Flight positions work without that key. The anonymous adsb.lol service permits 500 requests per day per IP. CamGrid honors its quota and retry interval. [adsb.lol coverage and license](https://www.adsb.lol/docs/open-data/api) · [adsbdb](https://www.adsbdb.com/) · [aviationstack documentation](https://aviationstack.com/documentation)
 

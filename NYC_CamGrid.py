@@ -16,7 +16,7 @@ from contextlib import closing
 from collections import OrderedDict
 from time import monotonic, time
 from pathlib import Path
-from routes import RoutePlanner, InputError, PointIndex, AddressUnavailable
+from routes import RoutePlanner, InputError, PointIndex, AddressUnavailable, road_leg
 import conditions
 import mobility
 from urllib.error import HTTPError, URLError
@@ -24,7 +24,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from catalog import REGIONS, ROOT, UA, read_catalog, update_catalog
-from providers import clean_url
+from providers import clean_url, camera_facing
 
 PORT = 8777
 ASSETS = {
@@ -38,6 +38,7 @@ ASSETS = {
     '/flock-regions.json': ('data/flock-regions.json', 'application/json'),
     '/us-nodes.geojson': ('web/us-nodes.geojson', 'application/geo+json'),
     '/service-areas.json': ('data/service-areas.json', 'application/json'),
+    '/camera-path.js': ('web/camera-path.js', 'text/javascript'),
     '/app.js': ('web/app.js', 'text/javascript'),
     '/style.css': ('web/style.css', 'text/css'),
     '/vendor/leaflet.js': ('web/vendor/leaflet.js','text/javascript'),
@@ -193,6 +194,9 @@ class Server(http.server.ThreadingHTTPServer):
         public = []
         for c in cameras.values():
             row = {k:v for k,v in c.items() if k not in ('url','still')}
+            facing = camera_facing(c)
+            if facing:
+                row['facing'] = facing
             row['hasStill'] = bool(c.get('still'))
             row['publisher'] = c.get('publisher') or REGIONS[c['agency']][1]
             if c['kind']=='link': row['publisher'] = c['url']
@@ -255,7 +259,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get_content_type()!='application/json':
             return self.send(415,b'Expected JSON','text/plain')
         layer_request = self.path in ('/api/mobility', '/api/service-detail', '/api/flock-region')
-        if not layer_request and self.path not in ('/api/route','/api/weather','/api/work','/api/inventory'):
+        if not layer_request and self.path not in ('/api/route','/api/road-leg','/api/weather','/api/work','/api/inventory'):
             return self.send(404,b'Unknown route','text/plain')
         slots = self.server.layer_slots if layer_request else self.server.route_slots
         if not slots.acquire(timeout=3):
@@ -267,6 +271,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(body,dict):raise InputError('Expected a JSON object.')
             if self.path=='/api/route':
                 result=self.server.planner.plan(body)
+            elif self.path == '/api/road-leg':
+                result = road_leg(body)
             elif self.path == '/api/mobility':
                 result = mobility.report(body.get('source'), body.get('area', ''))
             elif self.path == '/api/service-detail':
@@ -318,14 +324,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # An empty protobuf tile is valid for ocean with no mapped features.
             return self.send(200,row[0] if row else b'','application/vnd.mapbox-vector-tile',
                              {'Content-Encoding':'gzip'} if row else None,cache='public, max-age=86400')
-        tile = re.fullmatch(r'/tiles/(base|labels)/([0-9]{1,2})/([0-9]{1,5})/([0-9]{1,5})', path)
+        tile = re.fullmatch(r'/tiles/(streets|base|labels)/([0-9]{1,2})/([0-9]{1,7})/([0-9]{1,7})', path)
         if tile:
             theme, z, x, y = tile.groups()
-            if int(z)>16 or max(int(x),int(y)) >= 2**int(z):
+            if int(z) > (20 if theme=='streets' else 16) or max(int(x),int(y)) >= 2**int(z):
                 return self.send(404,b'Invalid map tile','text/plain')
-            layer = 'Base' if theme=='base' else 'Reference'
-            origin = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas'
-            url = f'{origin}/World_Dark_Gray_{layer}/MapServer/tile/{z}/{y}/{x}'
+            service = {'streets':'World_Street_Map', 'base':'Canvas/World_Dark_Gray_Base',
+                       'labels':'Canvas/World_Dark_Gray_Reference'}[theme]
+            url = f'https://server.arcgisonline.com/ArcGIS/rest/services/{service}/MapServer/tile/{z}/{y}/{x}'
             with self.server.tile_slots:
                 body, _, _, _ = media_fetch(url, {'url':url})
             return self.send(200, body, image_type(body), cache='public, max-age=86400')

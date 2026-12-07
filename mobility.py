@@ -59,7 +59,9 @@ def rail_positions():
             rows.append(dict(id='amtrak-'+str(train.get('trainID')), mode='train',
                              name=train['routeName']+' '+str(train['trainNum']),
                              lat=train.get('lat'), lon=train.get('lon'), reported=stamp(train.get('lastValTS')),
-                             destination=train.get('destName'), stop=next_stop.get('name'),
+                             origin=train.get('origName') or (stations[0].get('name') if stations else None),
+                             destination=train.get('destName') or (stations[-1].get('name') if stations else None),
+                             bearing=train.get('heading'), stop=next_stop.get('name'),
                              eta=stamp(next_stop.get('arr')), scheduled=stamp(next_stop.get('schArr'))))
     return rows
 
@@ -209,5 +211,19 @@ def service_detail(area, mode, identity):
                 stop = record['relationships']['stop']['data']['id']
                 return {'stop':stops.get(stop), 'eta':when}
         return {}
+    def endpoints():
+        query = urlencode({'filter[trip]':identity[4:], 'include':'stop', 'sort':'stop_sequence',
+                           'page[limit]':200})
+        data = fetch_json('https://api-v3.mbta.com/schedules?'+query, limit=1_500_000, timeout=6)
+        stops = {s['id']:s['attributes']['name'] for s in data.get('included',[]) if s['type']=='stop'}
+        ordered = sorted(data['data'], key=lambda s:s['attributes']['stop_sequence'])
+        if not ordered:
+            return {}
+        def name(record):
+            return stops.get(record['relationships']['stop']['data']['id'])
+        return {'origin':name(ordered[0]), 'destination':None if data.get('links',{}).get('next') else name(ordered[-1])}
+
     result = cached(('mbta-prediction', identity), 45, prediction)
-    return dict({} if result['stale'] else result['data'], source='MBTA predictions', checked=result['checked'])
+    termini = cached(('mbta-endpoints', identity), 3600, endpoints)
+    return dict(termini['data'] or {}, **({} if result['stale'] else result['data']),
+                source='MBTA schedule and predictions', checked=result['checked'])

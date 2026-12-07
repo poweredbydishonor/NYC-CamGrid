@@ -71,13 +71,34 @@ def string(record, tag):
     return value.decode('utf-8', 'replace') if isinstance(value, bytes) else ''
 
 
+def trip_endpoints(rows, trips, stops):
+    """GTFS stop_times can interleave trips and arrive out of sequence."""
+    ends = {}
+    for row in rows:
+        trip, stop = row.get('trip_id'), row.get('stop_id')
+        if trip not in trips:
+            continue
+        try:
+            sequence = int(row['stop_sequence'])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if trip not in ends:
+            ends[trip] = [sequence, stop, sequence, stop]
+        pair = ends[trip]
+        if sequence < pair[0]:
+            pair[:2] = sequence, stop
+        if sequence > pair[2]:
+            pair[2:] = sequence, stop
+    return {trip:(stops.get(first), stops.get(last)) for trip, (_,first,__,last) in ends.items()}
+
+
 def schedule(area):
     url = AGENCIES[area][1]
     raw = fetch_bytes(url, 42_000_000, 12)
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-        def table(name):
+        def table(name, max_bytes=32_000_000):
             info = archive.getinfo(name + '.txt')
-            if info.file_size > 32_000_000:
+            if info.file_size > max_bytes:
                 raise ValueError('Schedule table too large')
             with archive.open(info) as stream:
                 yield from csv.DictReader(io.TextIOWrapper(stream, encoding='utf-8-sig'))
@@ -85,7 +106,11 @@ def schedule(area):
                   (r.get('route_short_name'), r.get('route_long_name')))))) for r in table('routes')}
         trips = {r['trip_id']:(r['route_id'], r.get('trip_headsign', '')) for r in table('trips')}
         stops = {r['stop_id']:r['stop_name'] for r in table('stops')}
-    return routes, trips, stops
+        try:
+            endpoints = trip_endpoints(table('stop_times', 256_000_000), trips, stops)
+        except (KeyError, ValueError, csv.Error, zipfile.BadZipFile):
+            endpoints = {}
+    return routes, trips, stops, endpoints
 
 
 def feed_urls(area):
@@ -133,7 +158,8 @@ def upcoming(blob, now):
 
 
 def positions(blob, area, reference, arrivals):
-    routes, trips, stops = reference
+    routes, trips, stops = reference[:3]
+    endpoints = reference[3] if len(reference) > 3 else {}
     rows = []
     for entity in repeated(blob, 2):
         vehicle = dict(fields(entity)).get(4)
@@ -154,9 +180,13 @@ def positions(blob, area, reference, arrivals):
             continue
         eta, stop = arrivals.get(trip_id, (None, ''))
         current_stop = stops.get(string(record, 7))
+        origin, terminal = endpoints.get(trip_id, (None, None))
+        raw_bearing = fix.get(3)
+        bearing = struct.unpack('<f', raw_bearing)[0] if isinstance(raw_bearing, bytes) and len(raw_bearing)==4 else None
         rows.append(dict(id=area+'-'+trip_id, mode=mode, name=name or 'Route '+route_id,
                          lat=round(lat, 5), lon=round(lon, 5), reported=record[5],
-                         destination=destination, stop=stops.get(stop) or ('' if eta else current_stop),
+                         origin=origin, destination=terminal or destination,
+                         bearing=bearing if bearing is not None and 0 <= bearing <= 360 else None, stop=stops.get(stop) or ('' if eta else current_stop),
                          eta=eta))
     return rows
 
@@ -198,5 +228,5 @@ def mbta_positions():
         key = item['relationships']['trip']['data']['id']
         rows.append(dict(id='bos-'+key, mode=mode, name=route.get('short_name') or route.get('long_name'),
                          lat=attrs['latitude'], lon=attrs['longitude'], timestamp=attrs.get('updated_at'),
-                         destination=trip.get('headsign'), stop=stop.get('name')))
+                         bearing=attrs.get('bearing'), destination=trip.get('headsign'), stop=stop.get('name')))
     return rows

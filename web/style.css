@@ -96,3 +96,16 @@ nav button.active,button[aria-pressed=true]{background:#304352;border-color:#7ea
 @media(max-width:370px){.brand{font-size:15px}.brand i{display:none}.topbar{padding:0 5px}.topbar nav button{padding:0 5px}}
 
 #mapLayers{background:#17212a}.inventorySource{display:inline-block;margin-top:4px;font-size:11px}
+
+.cameraPath{border-bottom:1px solid var(--border);padding:9px 0}
+.cameraPath h2{font-size:14px;margin:0}
+#pathPick[aria-pressed=true]{background:#2b5266;color:#fff}
+#pathStops{max-height:22vh;overflow:auto;padding-left:23px;margin:8px 0;font-size:12px}
+#pathStops li{padding:3px 0}#pathStops small{display:block;color:var(--muted)}
+#pathActions strong{display:block;margin:5px 0}
+.leaflet-camera-path-pane{z-index:465;pointer-events:none}
+.pathNumber{border:2px solid #fff;border-radius:50%;background:#005b7c;color:#fff;text-align:center;font:700 11px/17px system-ui;pointer-events:none}
+.leaflet-service-trail-pane{z-index:475;pointer-events:none}
+.tripStreak{animation:trip-streak 1.1s linear infinite}
+@keyframes trip-streak{to{stroke-dashoffset:-14}}
+@media(prefers-reduced-motion:reduce){.tripStreak{animation:none}}

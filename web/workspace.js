@@ -25,7 +25,7 @@ function changeTab(tab) {
   endPicking();if(typeof showLayerPanel==='function')showLayerPanel(false);
   stopTour();stopFinding();if(patrol)el('patrol').click();
   if(workspaceTab==='route' && tab!=='route')tripTracker.stop();
-  workspaceTab=tab;el('controls').hidden=false;
+  workspaceTab=tab;syncCameraPath();el('controls').hidden=false;
   el('collapse').textContent='−';el('collapse').setAttribute('aria-expanded','true');
   for(const [key,id] of [['camera','cameraTools'],['route','routeTools'],['sources','sourceTools']])el(id).hidden=tab!==key;
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
@@ -308,7 +308,7 @@ el('exportRoute').onclick=()=>{
     distance_m:trip.meters,estimated_seconds:trip.seconds,corridor_miles:trip.width,notes:tripNotes})];
   for(const [i,s] of trip.stops.entries()){
     const c=byId.get(s.id);if(c)features.push(feature({type:'Point',coordinates:[c.lon,c.lat]},
-      {kind:'traffic_camera',sequence:i+1,name:c.name,format:c.kind,agency:c.agency,id:c.id,mile:s.mile,offset_miles:s.offset}));
+      {kind:'traffic_camera',sequence:i+1,name:c.name,format:c.kind,agency:c.agency,facing:c.facing||null,id:c.id,mile:s.mile,offset_miles:s.offset}));
   }
   for(const [kind,group] of Object.entries(conditionsFor)){
     for(const v of group.items)features.push(feature({type:'Point',coordinates:[v.lon,v.lat]},{kind,...v}));

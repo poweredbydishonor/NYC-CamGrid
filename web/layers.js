@@ -209,11 +209,31 @@ jsonFile('/service-areas.json').then(areas=>{
   el('serviceArea').value=market;annotateArea();pollServices();drawServices();paintInventory();if(cameras.length)updateCameraRows(true);
 }).catch(()=>{el('areaCoverage').textContent='Service-area directory unavailable. Reload to retry.';});
 
+// Only retain recent fixes for trips still present in this feed.
+function updatedTrails(previous, report) {
+  const next = new Map();
+  for (const row of report.items) {
+    if (row.mode === 'air') continue;
+    const fixes = (previous?.get(row.id) || []).filter(f => f.reported >= row.reported-report.maxAge);
+    const last = fixes.at(-1);
+    if (!last || row.reported > last.reported) {
+      fixes.push({lat:row.lat,lon:row.lon,reported:row.reported});
+    } else if (row.reported < last.reported) {
+      next.set(row.id,[{lat:row.lat,lon:row.lon,reported:row.reported}]);
+      continue;
+    } else {
+      fixes[fixes.length-1]={lat:row.lat,lon:row.lon,reported:row.reported};
+    }
+    next.set(row.id,fixes.slice(-6));
+  }
+  return next;
+}
 async function getFeed(key,body,slot){
   const request=new AbortController();slot.request=request;
   try{
     const response=await api('mobility',body,request.signal);
     if(reports.get(key)!==slot || request.signal.aborted)return;
+    slot.trails=updatedTrails(slot.trails,response);
     slot.data=response;slot.due=response.nextCheck*1000;slot.failed=false;
   }catch{
     if(request.signal.aborted || reports.get(key)!==slot)return;
@@ -266,11 +286,56 @@ function bubble(mode,total){
 function arrivalLine(box,name,stamp){
   if(stamp)box.append(textNode('p',name+' · '+localTime(stamp)));
 }
-function serviceContent(row){
+map.createPane('service-trail');
+const serviceTrail = L.layerGroup().addTo(map);
+const trailRenderer = L.svg({pane:'service-trail'});
+
+function serviceMotion(row) {
+  const fixes = row.fixes || [];
+  const last = fixes.at(-1), previous = fixes.at(-2);
+  if (previous && last) {
+    const a = L.latLng(previous.lat,previous.lon), b = L.latLng(last.lat,last.lon);
+    if (a.distanceTo(b)<8) return {caption:'Recent reports show no measurable movement.',points:[]};
+    const dx = ((b.lng-a.lng+540)%360-180) * Math.cos((a.lat+b.lat)*Math.PI/360);
+    const degrees = (Math.atan2(dx,b.lat-a.lat)*180/Math.PI+360)%360;
+    return {caption:'Recent movement · '+compassHeading(degrees),
+      points:fixes.map(f=>[f.lat,f.lon])};
+  }
+  const compassIndex = typeof row.bearing==='string' ? compassPoints.indexOf(row.bearing.trim().toUpperCase()) : -1;
+  const degrees = compassIndex>=0 ? compassIndex*22.5 : row.bearing;
+  if (!Number.isFinite(degrees) || degrees<0 || degrees>360) {
+    return {caption:'Waiting for a second position to show travel direction.',points:[]};
+  }
+  // With one fix, draw a short heading indicator in screen pixels.
+  const head=map.latLngToLayerPoint([row.lat,row.lon]), rad=degrees*Math.PI/180;
+  const tail=L.point(head.x-52*Math.sin(rad),head.y+52*Math.cos(rad));
+  return {caption:'Reported heading · '+compassHeading(degrees),points:[map.layerPointToLatLng(tail),[row.lat,row.lon]]};
+}
+function drawServiceTrail(row, motion) {
+  serviceTrail.clearLayers();
+  const points=motion?.points;
+  if (!points?.length) return;
+  const style={renderer:trailRenderer,pane:'service-trail',interactive:false};
+  L.polyline(points,{...style,color:'#13242f',weight:6,opacity:.9}).addTo(serviceTrail);
+  const color=row.mode==='bus'?'#ffd275':'#69d6ff';
+  L.polyline(points,{...style,color,weight:3,dashArray:'8 6',className:'tripStreak'}).addTo(serviceTrail);
+  const tip=map.latLngToLayerPoint(points.at(-1)), start=map.latLngToLayerPoint(points.at(-2));
+  const delta=tip.subtract(start), length=tip.distanceTo(start);
+  if (length<22) return;
+  const u=delta.divideBy(length), nose=tip.subtract(u.multiplyBy(14)), back=nose.subtract(u.multiplyBy(7));
+  const side=L.point(-u.y*4,u.x*4);
+  const arrow=[back.add(side),nose,back.subtract(side)].map(p=>map.layerPointToLatLng(p));
+  L.polyline(arrow,{...style,color,weight:3}).addTo(serviceTrail);
+}
+function serviceContent(row, motion){
   const box=textNode('div','');box.className='servicePopup';
   box.append(textNode('small',serviceNames[row.mode]+' · '+row.publisher),textNode('strong',row.name));
-  if(row.destination)box.append(textNode('p','To '+row.destination));
   const detail=information.get(market+'|'+row.id);
+  if(row.mode!=='air'){
+    box.append(textNode('p','Trip origin · '+(row.origin || detail?.origin || 'Unpublished')),
+      textNode('p','Destination · '+(detail?.destination || row.destination || 'Unpublished')),
+      textNode('p',motion.caption));
+  }
   if(row.publisher==='MBTA' && detail?.eta && Date.now() < detail.eta*1000)row={...row,eta:detail.eta,stop:detail.stop};
   if(row.stop)box.append(textNode('p','Stop · '+row.stop));
   arrivalLine(box,'Estimated at stop',row.eta);
@@ -289,9 +354,11 @@ function serviceContent(row){
 function focusService(row,center){
   if(window.innerWidth<740)showLayerPanel(false);
   if(center)map.setView([row.lat,row.lon],Math.max(11,map.getZoom()),{animate:false});
-  const popup=L.popup({maxWidth:285,autoPan:false}).setLatLng([row.lat,row.lon]).setContent(serviceContent(row)).openOn(map);
+  const motion=row.mode==='air'?null:serviceMotion(row);
+  const popup=L.popup({maxWidth:285,autoPan:false}).setLatLng([row.lat,row.lon]).setContent(serviceContent(row,motion)).openOn(map);
+  drawServiceTrail(row,motion);
   selectedService={id:row.id,popup};
-  popup.once('remove',()=>{if(selectedService?.popup===popup)selectedService=null;});
+  popup.once('remove',()=>{if(selectedService?.popup===popup){selectedService=null;serviceTrail.clearLayers();}});
   requestServiceDetail(row);
 }
 const detailRequests=new Set();
@@ -323,7 +390,7 @@ function drawServices(){
     reportsBox.append(textNode('p',describeFeed(slot,rows)));
     for(const sourceRow of rows){
       serviceExpiry=Math.min(serviceExpiry,(sourceRow.reported+slot.data.maxAge)*1000);
-      const row={...sourceRow,publisher:slot.data.source,stale:slot.failed||slot.data.stale};
+      const row={...sourceRow,fixes:slot.trails?.get(sourceRow.id),publisher:slot.data.source,stale:slot.failed||slot.data.stale};
       if(selectedService?.id===row.id)selected=row;
       if(!bounds.contains([row.lat,row.lon]))continue;
       visible.push(row);
@@ -334,7 +401,11 @@ function drawServices(){
     }
   }
   if(selectedService){
-    if(selected){selectedService.popup.setLatLng([selected.lat,selected.lon]).setContent(serviceContent(selected));requestServiceDetail(selected);}
+    if(selected){
+      const motion=selected.mode==='air'?null:serviceMotion(selected);
+      selectedService.popup.setLatLng([selected.lat,selected.lon]).setContent(serviceContent(selected,motion));
+      drawServiceTrail(selected,motion);requestServiceDetail(selected);
+    }
     else selectedService.popup.remove();
   }
   for(const rows of cells.values()){

@@ -35,22 +35,29 @@ function addBaseMap(map) {
     attribution:'Bundled map · <a href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html">U.S. Census Bureau</a> · <a href="https://www.naturalearthdata.com/">Natural Earth</a>'
   }).addTo(map);
 
-  const options={maxNativeZoom:16,maxZoom:19};
-  const streets=L.tileLayer('/tiles/base/{z}/{x}/{y}',{...options,zIndex:2,attribution:'Tiles © Esri'});
-  const names=L.tileLayer('/tiles/labels/{z}/{x}/{y}',{...options,zIndex:3});
-  const detail=L.layerGroup([streets,names]);
-  const checkbox=document.getElementById('streetDetail');
-  const message=document.getElementById('streetDetailStatus');
-  function useBundled() {
-    map.removeLayer(detail);
-    checkbox.checked=false;
-    message.textContent='Online detail unavailable. Showing the bundled road map.';
+  const streets = L.tileLayer('/tiles/streets/{z}/{x}/{y}', {
+    maxZoom:20, detectRetina:true, zIndex:2,
+    attribution:'Streets © Esri, HERE, Garmin, USGS, OpenStreetMap contributors and the GIS User Community'
+  });
+  const checkbox = document.getElementById('streetDetail');
+  const message = document.getElementById('streetDetailStatus');
+  // Leave the bundled vectors visible under any street tiles the publisher cannot supply.
+  const failed = new Set();
+  const tileKey = e => [e.coords.z,e.coords.x,e.coords.y].join('/');
+  function status() {
+    message.textContent = checkbox.checked && failed.size ? 'Some street tiles are unavailable. The bundled map is visible in those areas.' : '';
   }
-  streets.on('tileerror',()=>{if(map.hasLayer(detail))useBundled();});
-  names.on('tileerror',()=>{if(map.hasLayer(detail))useBundled();});
-  checkbox.onchange=()=>{
-    message.textContent='';
-    if(checkbox.checked)detail.addTo(map);
-    else map.removeLayer(detail);
+  streets.on('tileerror', e => {failed.add(tileKey(e)); status();});
+  streets.on('tileload tileunload', e => {failed.delete(tileKey(e)); status();});
+  try { checkbox.checked = localStorage.getItem('camgrid.streets') !== 'off'; } catch {}
+  function showStreets() {
+    if (checkbox.checked) streets.addTo(map);
+    else {streets.remove(); failed.clear();}
+    status();
+  }
+  checkbox.onchange = () => {
+    try { localStorage.setItem('camgrid.streets', checkbox.checked ? 'on' : 'off'); } catch {}
+    showStreets();
   };
+  showStreets();
 }

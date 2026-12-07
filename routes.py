@@ -213,6 +213,19 @@ def road(start, end):
         raise InputError('An endpoint is over six miles from a routable road. Choose a closer location.')
     return route
 
+def road_leg(body):
+    endpoints = []
+    for name in ('start', 'end'):
+        point = body.get(name)
+        if not isinstance(point, dict) or not valid_point(point.get('lon'), point.get('lat')):
+            raise InputError('Select two cameras with mapped locations.')
+        endpoints.append((point['lon'], point['lat']))
+    if endpoints[0] == endpoints[1]:
+        raise InputError('These views share a location. Select a different camera.')
+    route = road(*endpoints)
+    return {'geometry': route['geometry'], 'meters': route['distance'], 'seconds': route['duration']}
+
+
 def cell(x):
     return math.floor(x*10)
 

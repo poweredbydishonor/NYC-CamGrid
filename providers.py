@@ -33,6 +33,30 @@ def clean_url(value):
     except (ValueError, UnicodeError):
         return ''
 
+# A road's travel direction or a location such as "west of Exit 7" does not identify a lens bearing.
+COMPASS_NAMES = dict(zip(
+    'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(),
+    'North North-northeast Northeast East-northeast East East-southeast Southeast South-southeast South South-southwest Southwest West-southwest West West-northwest Northwest North-northwest'.split()))
+COMPASS_LOOKUP = {key.casefold(): name for short, name in COMPASS_NAMES.items() for key in (short, name)}
+COMPASS_TOKEN = '|'.join(sorted(COMPASS_LOOKUP, key=len, reverse=True))
+LOOK_DIRECTION = re.compile(r'\b(?:looking|facing|view(?:s|ing)?)\s+(?:to the\s+)?(' + COMPASS_TOKEN + r')(?:bound)?\b', re.I)
+WYDOT_VIEW = re.compile(r' - (' + COMPASS_TOKEN + r') on \S+', re.I)
+
+
+def camera_facing(camera):
+    name = camera['name']
+    match = LOOK_DIRECTION.search(name)
+    if not match and camera.get('agency') == 'Wyoming':
+        match = WYDOT_VIEW.search(name)
+    if match:
+        return COMPASS_LOOKUP[match[1].casefold()]
+    if camera.get('agency') in ('Ohio', 'New York', 'Massachusetts', 'Kentucky', 'Nevada'):
+        _, sep, suffix = name.rpartition(' · ')
+        if sep:
+            return COMPASS_LOOKUP.get(suffix.strip().casefold())
+    return None
+
+
 def camera(name, state, lat, lon, url, kind, agency, stable=None, area='', alternate=''):
     url = clean_url(url)
     if not url or not name or not state or kind not in ('image', 'hls', 'link'):
