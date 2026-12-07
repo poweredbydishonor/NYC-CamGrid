@@ -19,6 +19,7 @@ from pathlib import Path
 from routes import RoutePlanner, InputError, PointIndex, AddressUnavailable, road_leg
 import conditions
 import mobility
+import public_cctv
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -49,7 +50,7 @@ ASSETS = {
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' blob: data:; "
        "connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; "
-       "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+       "frame-src https://www.youtube-nocookie.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 URI = re.compile(r'(?<=URI=")[^"]+(?=")')
 SECRET = secrets.token_bytes(32)
 
@@ -204,10 +205,11 @@ class Server(http.server.ThreadingHTTPServer):
         directory = json.dumps(public,ensure_ascii=False,separators=(',',':')).encode()
         compressed = gzip.compress(directory, compresslevel=4, mtime=0)
         self.catalog_snapshot=(cameras,directory,compressed,hashlib.sha256(directory).hexdigest())
+        road_cameras = {cid:c for cid,c in cameras.items() if not c.get('cctvOnly') or c.get('publicCctv') != public_cctv.PARKS}
         if self.planner is None:
-            self.planner=RoutePlanner(cameras)
+            self.planner=RoutePlanner(road_cameras)
         else:
-            self.planner.index=PointIndex((c['id'],c['lon'],c['lat']) for c in cameras.values())
+            self.planner.index=PointIndex((c['id'],c['lon'],c['lat']) for c in road_cameras.values())
 
     def auto_refresh(self):
         stamp=self.cache_path/'refresh.json'
@@ -348,19 +350,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200,compressed,'application/json',{'Content-Encoding':'gzip'})
             return self.send(200,directory,'application/json')
         parts = path.strip('/').split('/')
+        if len(parts)==2 and parts[0]=='park-player':
+            cam = self.server.cameras.get(parts[1])
+            if not cam or cam.get('publicCctv') != public_cctv.PARKS:
+                return self.send(404,b'Unknown park webcam','text/plain')
+            if not self.server.slots.acquire(timeout=2):
+                return self.send(503,b'Viewer busy','text/plain')
+            try:
+                media = public_cctv.park_player(cam)
+                public = {k:v for k,v in media.items() if k in ('kind','videoId')}
+                return self.send(200,json.dumps(public).encode(),'application/json')
+            finally:
+                self.server.slots.release()
         if len(parts) not in (2,4) or parts[0] not in ('img','stream','part'):
             return self.send(404,b'Not found','text/plain')
         action,cid = parts[:2]
         cam = self.server.cameras.get(cid)
         if not cam or (action=='part')!=(len(parts)==4):
             return self.send(404,b'Unknown feed','text/plain')
+        park_image = action=='img' and cam.get('publicCctv')==public_cctv.PARKS
         if action == 'img':
             target = cam['url'] if cam['kind']=='image' else cam.get('still')
         elif cam['kind']=='hls':
             target = cam['url']
         else:
             target = None
-        if not target:
+        if not target and not park_image:
             return self.send(404,b'Format unavailable','text/plain')
         if action=='part':
             signature,value = parts[2:]
@@ -375,6 +390,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.server.slots.acquire(timeout=2):
             return self.send(503,b'Viewer busy','text/plain')
         try:
+            if park_image:
+                media = public_cctv.park_player(cam)
+                if media['kind'] != 'image':
+                    return self.send(404,b'Use the publisher player for this webcam','text/plain')
+                target = media['url']
+                cam = {**cam, 'url':target}
             body,base,status,crange = media_fetch(target,cam,self.headers.get('Range') if action=='part' else None)
             headers = {'Content-Range':crange}
             if action=='img':

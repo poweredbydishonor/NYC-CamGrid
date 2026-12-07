@@ -30,6 +30,7 @@ Open **Map layers** from Cameras, Routes or Sources. Switches control the map im
 
 | Map symbol | Meaning |
 | --- | --- |
+| Teal square with a lens | Public CCTV. Select it to open the publisher’s camera feed |
 | Green dot | Published video feed or video that played on this device |
 | Orange dot | Published snapshot feed or a snapshot received as a fallback |
 | Red dot | Playback failed in this browser on its most recent attempt within about two minutes |
@@ -38,6 +39,20 @@ Open **Map layers** from Cameras, Routes or Sources. Switches control the map im
 | T, B, aircraft | Passenger train, public bus, passenger-airline flight |
 
 A camera cluster has a colored ring showing the mix of feed types. Open a feed for its playback result. Catalog entries alone cannot establish whether a physical camera is operating.
+
+### Public CCTV
+
+Open **Map layers → Public CCTV → Public camera feeds**. Choose a publisher and click **Show feeds** to see its coverage and camera list. Select a teal square or a camera name to open the viewer. A numbered teal circle groups nearby cameras. Click it to zoom in or choose between views that share a location. To see this layer on its own, turn off **Traffic cameras → Show traffic layer**. Cameras listed by both sources appear once.
+
+| Publisher | Views in the bundled directory | What opens |
+| --- | ---: | --- |
+| Seattle Department of Transportation | 395 | Live video from the city’s traffic player |
+| Austin Transportation & Public Works | 824 | The city’s latest snapshot, checked every minute while open |
+| National Park Service | 233 | An updating image, an embedded player or the park’s own webcam page |
+
+The December 7, 2026 directory includes 1,452 views across 26 states. Each marker uses the publisher’s camera coordinates. Location precision and operating hours vary by source. The server refreshes these directories with the traffic catalog and keeps the previous copy if a publisher is unavailable. The map loads camera media when a viewer or pinned feed is open. An optional `NPS_API_KEY` gives directory refreshes a separate National Park Service quota. [Seattle Travelers Map](https://web.seattle.gov/Travelers/) · [Austin camera directory](https://data.austintexas.gov/d/b4k4-adkb) · [National Park Service webcam directory API](https://www.nps.gov/subjects/digital/nps-data-api.htm)
+
+### Inventory and passenger services
 
 **Flock inventory.** The main Cameras tab shows a dated regional total. Select a state or open **Regional inventory totals** for the subset also tagged as license plate readers. The map includes all 50 states, Washington, D.C., and Puerto Rico. It shows state boundaries and aggregate counts. The selected area is checked hourly while visible. A failed request keeps the bundled or most recently retrieved report. Geofabrik may omit small tag combinations, which the viewer marks unpublished. The separate DeFlock inventory in **Sources** covers multiple manufacturers. [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Geofabrik Taginfo](https://taginfo.geofabrik.de/) · [DeFlock](https://deflock.me/)
 
@@ -79,27 +94,22 @@ The panel shows miles along the road, miles remaining, and the device’s fix ti
 
 ## Update the existing GitHub fork
 
-The cumulative **CamGrid-public-layers.patch** applies to `poweredbydishonor/NYC-CamGrid` at the road-operations merge `1628f98` and includes the bundled map, previous trip tracker, new layers and address fixes. If your fork already has the trip tracker, use **CamGrid-public-layers-after-tracking.patch**. If it has only the bundled road-map update, use **CamGrid-public-layers-after-basemap.patch**. All three produce the same files from their respective starting versions.
-
-Upload the matching patch beside `NYC_CamGrid.py` in the Codespace Explorer. On a clean checkout, substitute your filename in the apply command.
+The public CCTV patch applies to `poweredbydishonor/US-CamGrid` at commit `ffd0cdc`, which includes camera paths, detailed streets and transit movement. Upload `camgrid-public-cctv.patch` beside `NYC_CamGrid.py` in the Codespace Explorer. From a clean `main` checkout, run the following in its terminal.
 
 ```sh
-git switch main
-git pull --ff-only
-git switch -c public-map-layers
-git apply --index CamGrid-public-layers.patch
-python3 -m unittest discover -s tests
+git pull --ff-only &&
+git apply --check --index camgrid-public-cctv.patch &&
+git apply --index camgrid-public-cctv.patch &&
+python3 -m unittest discover -s tests &&
+git commit -m "Add mapped public CCTV feeds" &&
+git push origin main
+```
+
+To restart the app, stop the old server with **Ctrl+C** in its terminal and run the command below. Open **Ports → 8777 → Open in Browser** and refresh the map.
+
+```sh
 python3 NYC_CamGrid.py --no-browser
 ```
-
-Open **Ports → 8777 → Open in Browser**. After testing, press **Ctrl+C**. Commit the staged changes and push the branch.
-
-```sh
-git commit -m "Add public mobility layers and improve route address lookup"
-git push -u origin public-map-layers
-```
-
-On GitHub, open a pull request from **public-map-layers** to **main** with **poweredbydishonor/NYC-CamGrid** as the base repository. Merge it when ready.
 
 ## Sources and credits
 

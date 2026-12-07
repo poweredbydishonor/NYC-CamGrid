@@ -109,3 +109,9 @@ nav button.active,button[aria-pressed=true]{background:#304352;border-color:#7ea
 .tripStreak{animation:trip-streak 1.1s linear infinite}
 @keyframes trip-streak{to{stroke-dashoffset:-14}}
 @media(prefers-reduced-motion:reduce){.tripStreak{animation:none}}
+
+.cctvMarker,.key.cctv{background:#14bfcd;border:1px solid #063d47;border-radius:3px}
+.cctvMarker{box-shadow:0 0 0 1px #fff,0 1px 4px #162d3899}
+.cctvMarker::after{content:"";position:absolute;inset:3px;border:1px solid #073441;border-radius:50%;background:#d9ffff}
+#cctvTools>label{margin-top:5px}
+.media iframe{width:100%;height:100%;border:0}

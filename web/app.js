@@ -4,6 +4,8 @@ const map = L.map('map', {preferCanvas:true, zoomControl:false, zoomAnimation:fa
 L.control.zoom({position:'bottomright'}).addTo(map);
 addBaseMap(map);
 const dots = L.layerGroup().addTo(map);
+const publicCctvDots = L.layerGroup();
+const publicCctvIcon = L.divIcon({className:'cctvMarker',iconSize:[13,13]});
 const boundsByState = new Map();
 let stateGeometry=null;
 const byId = new Map();
@@ -15,24 +17,31 @@ const pageSize = 12;
 const count = n => n.toLocaleString('en-US');
 const coord = c => c.lat !== null && c.lon !== null;
 const textNode = (tag, text) => {const n=document.createElement(tag); n.textContent=text; return n;};
-const label = c => c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
+const label = c => c.parkName !== undefined ? 'Park webcam' : c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
 
 const cameraStyle = {
   hls:{color:'#36d991',name:'Video'}, image:{color:'#ff9d45',name:'Snapshot'},
   failed:{color:'#ff5865',name:'Playback unavailable'}, link:{color:'#aab9c7',name:'Publisher player'}
 };
 const enabledCameras = new Set(Object.keys(cameraStyle));
+const publicCctvStyle = {color:'#14bfcd', name:'Public CCTV'};
+function cctvVisible(camera) {return Boolean(camera.publicCctv && el('publicCctv').checked);}
+function cameraLayersVisible(camera) {return cctvVisible(camera) || (!camera.cctvOnly && el('trafficFeeds').checked);}
+function markerStyle(kind) {return kind==='cctv' ? publicCctvStyle : cameraStyle[kind];}
 const recent = new Map();
 function cameraKind(camera) {
   const result = recent.get(camera.id);
   return result && Date.now()-result.time < 120000 ? result.kind : camera.kind;
 }
-function cameraEnabled(camera) {return enabledCameras.has(cameraKind(camera));}
+function cameraEnabled(camera) {
+  return cctvVisible(camera) || (!camera.cctvOnly && el('trafficFeeds').checked && enabledCameras.has(cameraKind(camera)));
+}
+function markerKind(camera) {return cctvVisible(camera) ? 'cctv' : cameraKind(camera);}
 
 function cameraCluster(views) {
   const counts = {};
   for (const c of views) {
-    const kind = cameraKind(c);
+    const kind = markerKind(c);
     counts[kind] = (counts[kind] || 0) + 1;
   }
   const badge = textNode('span','');
@@ -41,38 +50,42 @@ function cameraCluster(views) {
   const bands = [], descriptions = [];
   for (const [kind,total] of Object.entries(counts)) {
     const next = at + 100 * total/views.length;
-    bands.push(cameraStyle[kind].color+' '+at+'% '+next+'%');
-    descriptions.push(cameraStyle[kind].name+' '+count(total)); at=next;
+    bands.push(markerStyle(kind).color+' '+at+'% '+next+'%');
+    descriptions.push(markerStyle(kind).name+' '+count(total)); at=next;
   }
-  badge.style.background = bands.length===1 ? cameraStyle[cameraKind(views[0])].color : 'conic-gradient('+bands.join(',')+')';
+  badge.style.background = bands.length===1 ? markerStyle(markerKind(views[0])).color : 'conic-gradient('+bands.join(',')+')';
   badge.append(textNode('span',count(views.length)));
   return {icon:L.divIcon({className:'cameraCluster',html:badge,iconSize:[33,33]}),
     title:descriptions.join(' · ')};
 }
 
 function renderMap() {
-  dots.clearLayers();
+  dots.clearLayers();publicCctvDots.clearLayers();
+  if(el('publicCctv').checked) publicCctvDots.addTo(map); else publicCctvDots.remove();
   const bounds = map.getBounds().pad(.08), zoom = map.getZoom(), cells = new Map();
   const cellSize = zoom >= 15 ? 10 : zoom >= 11 ? 30 : 54;
   const plotted=workspaceTab==='route' && routeCameras ? (el('camLayer').checked?routeCameras:[]) : filtered;
   for (const c of plotted) {
     if (!cameraEnabled(c) || !coord(c) || !bounds.contains([c.lat,c.lon])) continue;
     const p = map.project([c.lat,c.lon],zoom);
-    const key = Math.floor(p.x/cellSize)+','+Math.floor(p.y/cellSize);
+    const key = (cctvVisible(c)?'cctv:':'traffic:')+Math.floor(p.x/cellSize)+','+Math.floor(p.y/cellSize);
     if (!cells.has(key)) cells.set(key,[]);
     cells.get(key).push(c);
   }
   for (const views of cells.values()) {
-    const c = views[0];
+    const c = views[0], publicFeed=cctvVisible(c);
+    const layer=publicFeed?publicCctvDots:dots;
     if (views.length===1) {
       const style=cameraStyle[cameraKind(c)];
-      const marker=L.circleMarker([c.lat,c.lon],{radius:5,weight:1,color:'#14202a',fillColor:style.color,fillOpacity:1}).addTo(dots);
-      marker.bindTooltip(textNode('span',c.name+' · '+style.name));
+      const marker=publicFeed
+        ? L.marker([c.lat,c.lon],{icon:publicCctvIcon,title:c.name,zIndexOffset:200})
+        : L.circleMarker([c.lat,c.lon],{radius:5,weight:1,color:'#14202a',fillColor:style.color,fillOpacity:1});
+      marker.addTo(layer).bindTooltip(textNode('span',c.name+' · '+(publicFeed?label(c):style.name)));
       marker.on('click',()=>selectCamera(c));
     } else {
       const center = L.latLngBounds(views.map(c=>[c.lat,c.lon]));
       const options = cameraCluster(views);
-      L.marker(center.getCenter(),options).addTo(dots).on('click',()=>{
+      L.marker(center.getCenter(),{...options,zIndexOffset:publicFeed?200:0}).addTo(layer).on('click',()=>{
         if (zoom<17 && !center.getNorthEast().equals(center.getSouthWest())) {
           map.fitBounds(center,{maxZoom:zoom+3,padding:[35,35]});
         } else {
@@ -94,11 +107,11 @@ function listResults() {
   const list=el('list'); list.replaceChildren();
   for (const c of rows.slice(start,start+pageSize)) {
     const b=textNode('button',c.name);
-    const swatch=document.createElement('i');swatch.className='key '+cameraKind(c);
+    const swatch=document.createElement('i');swatch.className='key '+markerKind(c);
     b.prepend(swatch);
     const checked=recent.get(c.id);
     const last=checked && Date.now()-checked.time<120000 ? ({failed:' · unavailable on last try',image:' · snapshot received',hls:' · played here'})[checked.kind] : '';
-    b.appendChild(textNode('small',c.state+' · '+label(c)+(last||'')));
+    b.appendChild(textNode('small',c.state+' · '+(cctvVisible(c)?c.publicCctv+' · ':'')+label(c)+(last||'')));
     b.onclick=()=>selectCamera(c,true); list.appendChild(b);
   }
   if (!rows.length) list.appendChild(textNode('p','No matching cameras.'));
@@ -209,7 +222,7 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
         status.textContent=error.message+(changedAt?' · showing snapshot from '+changedAt:'');
         report('failed');
       } finally {
-        if(!stopped) poll=setTimeout(next,c.agency==='Ohio'||(c.area&&c.agency==='New York')?5000:c.agency==='Alaska'?30000:15000);
+        if(!stopped) poll=setTimeout(next,c.publicCctv?60000:c.agency==='Ohio'||(c.area&&c.agency==='New York')?5000:c.agency==='Alaska'?30000:15000);
       }
     }
     next();
@@ -271,11 +284,36 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
     hls.on(Hls.Events.MANIFEST_PARSED,start);
     hls.loadSource(url);hls.attachMedia(v);
   }
-  if(c.kind==='image'||stillOnly) snapshots();
-  else if(c.kind==='link'){
+  function publisherLink(message='Publisher player') {
     const link=textNode('a','Open publisher player ↗');
-    link.href=c.publisher;link.target='_blank';link.rel='noopener noreferrer';box.prepend(link);status.textContent='Publisher player';
-  } else playVideo(false);
+    link.href=c.publisher;link.target='_blank';link.rel='noopener noreferrer';box.prepend(link);
+    status.textContent=message;
+  }
+  async function startParkView() {
+    request = new AbortController();
+    try {
+      const response = await fetch('/park-player/'+encodeURIComponent(c.id),{signal:request.signal});
+      if (!response.ok) throw Error('Player unavailable');
+      const player = await response.json();
+      if (stopped) return;
+      if (player.kind==='offline') {
+        publisherLink('Publisher reports this webcam is offline');report('failed');return;
+      }
+      if (player.kind==='image') {snapshots();return;}
+      if (player.kind==='embed' && /^[a-zA-Z0-9_-]{11}$/.test(player.videoId)) {
+        const frame=document.createElement('iframe');
+        frame.src='https://www.youtube-nocookie.com/embed/'+player.videoId;
+        frame.title=c.name;frame.allowFullscreen=true;frame.allow='encrypted-media; picture-in-picture';
+        frame.referrerPolicy='strict-origin-when-cross-origin';
+        box.prepend(frame);status.textContent='Publisher player';return;
+      }
+    } catch {if(stopped)return;}
+    publisherLink();
+  }
+  if(c.parkName !== undefined) startParkView();
+  else if(c.kind==='image'||stillOnly) snapshots();
+  else if(c.kind==='link') publisherLink();
+  else playVideo(false);
   return ()=>{
     stopped=true;clearTimeout(poll);request?.abort();stopVideo();
     if(objectURL)URL.revokeObjectURL(objectURL);box.replaceChildren();
@@ -334,7 +372,8 @@ function openCamera(c,zoom=false,onResult){
   if(stopViewer)stopViewer();current=c;stillMode=false;el('viewer').hidden=false;
   el('format').hidden=!c.hasStill;el('format').textContent='Show snapshot';
   el('camName').textContent=c.name;el('mediaLabel').textContent=label(c);
-  el('details').textContent=[c.state,c.area,c.agency!==c.state?'Published by '+c.agency:null,coord(c)?c.lat.toFixed(4)+', '+c.lon.toFixed(4):'Coordinates unavailable'].filter(Boolean).join(' · ');
+  const position=coord(c) ? (c.publicCctv?'Published location '+c.lat+', '+c.lon:c.lat.toFixed(4)+', '+c.lon.toFixed(4)) : 'Coordinates unavailable';
+  el('details').textContent=[c.state,c.area,c.parkName,c.publicCctv?'Published by '+c.publicCctv:c.agency!==c.state?'Published by '+c.agency:null,position].filter(Boolean).join(' · ');
   el('cameraFacing').textContent='Reported facing · '+(c.facing||'Unpublished');
   el('addCameraStop').disabled=!coord(c);
   el('addCameraStop').hidden=workspaceTab!=='camera';
@@ -362,10 +401,11 @@ el('zoom').onclick=()=>{if(current&&coord(current))map.setView([current.lat,curr
 function savePins(){try{localStorage.setItem('camgrid.wall',JSON.stringify(pins));}catch{}}
 function renderWall(){
   wallStops.forEach(stop=>stop());wallStops=[];const grid=el('wallGrid');grid.replaceChildren();
-  el('wallBtn').textContent='Wall ('+pins.length+')';el('wall').hidden=!wallOpen||pins.length===0;
+  const visiblePins=pins.filter(id=>byId.has(id) && cameraLayersVisible(byId.get(id)));
+  el('wallBtn').textContent='Wall ('+pins.length+')';el('wall').hidden=!wallOpen||!visiblePins.length;
   el('wallBtn').setAttribute('aria-expanded',String(!el('wall').hidden));
   if(el('wall').hidden)return;
-  for(const id of pins){
+  for(const id of visiblePins){
     const c=byId.get(id);if(!c)continue;
     const tile=textNode('div','');tile.className='tile';
     const box=textNode('div','');box.className='media';
@@ -475,10 +515,25 @@ async function boot(){
   chooseRegion('');renderWall();
   document.dispatchEvent(new Event('directoryready'));
 }
+function updateCctvDirectory() {
+  const sources = new Map();
+  let total=0;
+  for(const c of cameras) if(c.publicCctv) {
+    total++;sources.set(c.publicCctv,(sources.get(c.publicCctv)||0)+1);
+  }
+  const select=el('cctvPublisher'),previous=select.value;
+  select.replaceChildren(new Option('All public CCTV',''));
+  for(const [name,n] of [...sources].sort(([a],[b])=>a.localeCompare(b))){
+    select.add(new Option(name+' ('+count(n)+')',name));
+  }
+  if(sources.has(previous))select.value=previous;
+  el('cctvCount').textContent=count(total)+' publisher-mapped views. Select a camera to open its feed.';
+  el('browseCctv').disabled=!total;
+}
 function indexDirectory(){
   byId.clear();const collator=new Intl.Collator('en',{numeric:true});
   cameras.sort((a,b)=>collator.compare(a.name,b.name));
-  for(const c of cameras){c.search=[c.name,c.previousName,c.area,c.state,regions[c.state]?.[0]].filter(Boolean).join(' ').toLowerCase();byId.set(c.id,c);}
-
+  for(const c of cameras){c.search=[c.name,c.previousName,c.area,c.state,regions[c.state]?.[0],c.parkName,c.publicCctv,c.publicCctv?'Public CCTV':''].filter(Boolean).join(' ').toLowerCase();byId.set(c.id,c);}
+  updateCctvDirectory();
 }
 boot().catch(()=>{el('summary').textContent='Could not load the local camera directory. Refresh the page to retry.';});

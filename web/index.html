@@ -4,7 +4,7 @@
 <script defer src="/vendor/leaflet.js"></script><script defer src="/vendor/hls.light.min.js"></script><script defer src="/vendor/protomaps-leaflet.js"></script><script defer src="/basemap.js"></script><script defer src="/app.js"></script><script defer src="/trip-progress.js"></script><script defer src="/workspace.js"></script><script defer src="/layers.js"></script><script defer src="/camera-path.js"></script></head>
 <body><main>
 <div class="topbar"><div class="brand"><i aria-hidden="true"></i>CamGrid<span>Road operations</span></div><nav aria-label="Workspace"><button data-tab="camera" aria-pressed="true">Cameras</button><button data-tab="route" aria-pressed="false">Routes</button><button data-tab="sources" aria-pressed="false">Sources</button></nav><button id="layersBtn" aria-controls="mapLayers" aria-expanded="false">Map layers</button><time id="clock" class="clock"></time></div>
-<div id="map" aria-label="U.S. traffic and public transport map"></div>
+<div id="map" aria-label="U.S. public cameras and passenger services map"></div>
 <aside id="directory">
 <header><h1 id="panelTitle">Camera directory</h1><button id="collapse" aria-label="Collapse camera directory" aria-expanded="true">−</button></header>
 <div id="controls"><div id="cameraTools">
@@ -54,7 +54,7 @@
 <div id="sourceTools" hidden><h2>Map</h2><p>U.S. primary and secondary roads, cities, and coastlines are bundled with CamGrid.</p>
 <label class="streetDetail"><input id="streetDetail" type="checkbox" checked> Detailed streets and road labels (Esri)</label><p id="streetDetailStatus" role="status"></p>
 <h2>Public sources</h2><p id="directoryState"></p>
-<dl class="sourceList"><dt>Traffic cameras</dt><dd>Video streams and snapshots from public agencies</dd><dt>Weather alerts</dt><dd>National Weather Service alerts at route checkpoints</dd><dt>Roadwork</dt><dd>Agency reports from nine states, including Missouri and Ohio</dd></dl>
+<dl class="sourceList"><dt>Traffic cameras</dt><dd>Video streams and snapshots from public agencies</dd><dt>Public CCTV</dt><dd>Mapped cameras from <a href="https://data.austintexas.gov/d/b4k4-adkb" target="_blank" rel="noopener">Austin</a>, <a href="https://web.seattle.gov/Travelers/" target="_blank" rel="noopener">Seattle</a>, and the <a href="https://www.nps.gov/subjects/watchingwildlife/webcams.htm" target="_blank" rel="noopener">National Park Service</a>. Each publisher supplies the camera location and viewer.</dd><dt>Weather alerts</dt><dd>National Weather Service alerts at route checkpoints</dd><dt>Roadwork</dt><dd>Agency reports from nine states, including Missouri and Ohio</dd></dl>
 <h2>Passenger service sources</h2>
 <p>Amtraker supplies Amtrak positions. Metro Transit, COTA, GCRTA, Cincinnati Metro and MBTA publish local services. Position and arrival times come from the named publisher.</p>
 <p>Airline positions © adsb.lol contributors, ODbL 1.0. Listed routes come from adsbdb. <a href="https://www.adsb.lol/docs/open-data/api" target="_blank" rel="noopener">Flight data and license ↗</a></p>
@@ -64,7 +64,13 @@
 <section id="mapLayers" aria-labelledby="layersTitle" hidden>
 <header><h2 id="layersTitle">Map layers</h2><button id="closeLayers" aria-label="Close map layers">×</button></header>
 <div class="layerContent">
+<fieldset class="switchGroup"><legend>Public CCTV</legend>
+<label><i class="key cctv" aria-hidden="true"></i>Public camera feeds<input id="publicCctv" type="checkbox" aria-describedby="cctvCount" checked></label>
+</fieldset>
+<div id="cctvTools"><p id="cctvCount" role="status">Loading camera locations…</p>
+<label for="cctvPublisher">Browse by publisher</label><div class="areaSelect"><select id="cctvPublisher"><option value="">All public CCTV</option></select><button id="browseCctv" type="button" disabled>Show feeds</button></div></div>
 <fieldset class="switchGroup"><legend>Traffic cameras</legend>
+<label>Show traffic layer<input id="trafficFeeds" type="checkbox" checked></label>
 <label><i class="key hls"></i>Live video<input type="checkbox" data-camera-type="hls" checked></label>
 <label><i class="key image"></i>Snapshots<input type="checkbox" data-camera-type="image" checked></label>
 <label><i class="key failed"></i>Last playback failed<input type="checkbox" data-camera-type="failed" checked></label>
@@ -93,4 +99,4 @@
 <section id="viewer" hidden aria-label="Camera viewer"><header><strong id="mediaLabel"></strong><button id="close" aria-label="Close viewer">×</button></header>
 <div id="stopNav" hidden><button id="prevCam">← Previous</button><span id="stopPosition"></span><button id="nextCam">Next →</button></div><div id="viewMedia" class="media"></div><h2 id="camName"></h2><p id="details"></p><p id="cameraFacing"></p><div class="actions"><button id="addCameraStop" type="button">Add to camera path</button><button id="pin">Pin to wall</button><button id="format" hidden>Show snapshot</button><button id="retry">Retry feed</button><button id="zoom">Zoom map</button><a id="source" target="_blank" rel="noopener noreferrer">Open publisher ↗</a></div></section>
 <section id="wall" hidden aria-label="Pinned camera wall"><div id="wallGrid"></div></section>
-<div id="mapStatus" class="mapStatus">U.S. traffic cameras</div></main></body></html>
+<div id="mapStatus" class="mapStatus">U.S. public cameras</div></main></body></html>

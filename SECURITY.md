@@ -14,6 +14,8 @@ CamGrid starts an HTTP server on the IPv4 loopback address. It is intended for o
 
 The local media routes accept catalog IDs. The server restricts outbound media requests to HTTPS publisher hosts, checks redirects, validates image signatures, and signs the local references it creates for HLS playlists. The default map reads vector tiles from a local, read-only MBTiles database. The optional street-detail layer uses fixed Esri services. The browser loads bundled copies of Leaflet, Protomaps Leaflet, and hls.js. Opening a publisher link navigates to that external site.
 
+Opening a park webcam requests its National Park Service page. CamGrid recognizes the page’s published webcam image or YouTube embed and otherwise links to the park’s player. An embedded player connects the browser to YouTube’s privacy-enhanced domain.
+
 The route API accepts bounded JSON requests. Place searches, routing and alert requests go to fixed public services. Local city and ZIP matches use bundled data. External address searches can send the entered text to the U.S. Census geocoder, Nominatim or Photon. Named landmark searches with a city can request a Wikipedia page coordinate. Choose a map point to supply coordinates directly. The router receives endpoint coordinates. NWS receives sampled route coordinates. Saved routes and notes stay in browser storage. Exported GeoJSON contains route and note details. The DeFlock inventory requests aggregate counts.
 
 Trip progress uses the browser’s Geolocation API after the user requests tracking. The tracker matches fixes to the planned road in tab memory. The server, saved routes and route exports receive no device fixes. Hiding the tab or leaving the route panel clears the watch.

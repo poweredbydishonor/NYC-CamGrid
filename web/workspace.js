@@ -30,7 +30,7 @@ function changeTab(tab) {
   for(const [key,id] of [['camera','cameraTools'],['route','routeTools'],['sources','sourceTools']])el(id).hidden=tab!==key;
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
   el('panelTitle').textContent={camera:'Camera directory',route:'Route planner',sources:'Data sources'}[tab];
-  el('mapStatus').textContent=tab==='route'&&trip?'Driving route · © OpenStreetMap contributors / OSRM':'U.S. traffic cameras';
+  el('mapStatus').textContent=tab==='route'&&trip?'Driving route · © OpenStreetMap contributors / OSRM':'U.S. public cameras';
   if(tab==='sources'){refreshInventory();refreshDirectory();}
   if(tab==='route' && trip){if(Date.now()>=conditionsDue)refreshConditions();fitRoute();}
   syncLayers();renderMap();markRouteStop(current?.id);
@@ -339,14 +339,14 @@ async function refreshDirectory(){
     if(directoryVersion&&directoryVersion!==state.version){
       const prev=current;
       cameras=await jsonFile('/cams');indexDirectory();filter();
-      if(prev&&byId.has(prev.id))openCamera(byId.get(prev.id));
+      if(prev&&byId.has(prev.id)&&cameraLayersVisible(byId.get(prev.id)))openCamera(byId.get(prev.id));
       else if(prev)closeCamera();
       renderWall();
       if(trip)await renewTrip(trip);
       renderMap();
     }
     directoryVersion=state.version;
-    el('directoryState').textContent=count(cameras.length)+' traffic-camera views · '+state.state+
+    el('directoryState').textContent=count(cameras.length)+' public camera views · '+state.state+
       (state.checked?' · checked '+niceTime(state.checked):'');
   }catch{el('directoryState').textContent='Camera directory update unavailable. Displaying the loaded catalog.';}
   finally{directoryPolling=false;}

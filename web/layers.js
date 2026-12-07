@@ -134,7 +134,7 @@ let layerPrefs={};
 try {layerPrefs=JSON.parse(localStorage.getItem('camgrid.layers')||'{}')||{};}catch{}
 function saveLayerPrefs(){
   try{localStorage.setItem('camgrid.layers',JSON.stringify({market, cameras:[...enabledCameras],
-    services:[...services], inventory:el('flockLayer').checked}));}catch{}
+    services:[...services], inventory:el('flockLayer').checked, publicCctv:el('publicCctv').checked, trafficFeeds:el('trafficFeeds').checked}));}catch{}
 }
 for(const input of document.querySelectorAll('[data-camera-type]')){
   if(Array.isArray(layerPrefs.cameras)){
@@ -145,6 +145,25 @@ for(const input of document.querySelectorAll('[data-camera-type]')){
 }
 if(typeof layerPrefs.inventory==='boolean')el('flockLayer').checked=layerPrefs.inventory;
 el('flockLayer').addEventListener('change',saveLayerPrefs);
+for(const id of ['publicCctv','trafficFeeds']){
+  const input=el(id);
+  if(typeof layerPrefs[id]==='boolean')input.checked=layerPrefs[id];
+  input.onchange=()=>{
+    el('cctvTools').hidden=!el('publicCctv').checked;
+    if(current && (!cameraLayersVisible(current) || (id==='publicCctv' && !input.checked && current.publicCctv))) closeCamera();
+    updateRouteSelection();filter();renderWall();saveLayerPrefs();
+  };
+}
+el('cctvTools').hidden=!el('publicCctv').checked;
+el('browseCctv').onclick=()=>{
+  changeTab('camera');
+  if(region)chooseRegion('');
+  el('kind').value='';el('query').value=el('cctvPublisher').value || 'Public CCTV';
+  filter();
+  const points=filtered.filter(c=>c.publicCctv).map(c=>[c.lat,c.lon]);
+  if(points.length)map.fitBounds(L.latLngBounds(points),{paddingTopLeft:window.innerWidth>740?[350,35]:[16,40],
+    paddingBottomRight:[30,35],maxZoom:15,animate:false});
+};
 const information=new Map();
 let airFootprint=null;
 const perPage=7;

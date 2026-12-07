@@ -1,6 +1,8 @@
 # Coverage and playback
 
-The bundled directory contains 41,641 traffic-camera views across all 50 states, Washington, D.C., and Puerto Rico. Publishers list 12,396 video streams and 29,245 snapshot feeds. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
+The combined directory contains 42,287 camera views. The **Public CCTV** layer has 1,452 publisher-mapped views across 26 states. Of those, 646 are new and 806 are also in the traffic directory. Browser checks on December 7, 2026 played Seattle video and displayed snapshots from Austin and Yellowstone. [Public CCTV sources and viewing instructions](README.md#public-cctv)
+
+The traffic directory in the table below contains 41,641 views across all 50 states, Washington, D.C., and Puerto Rico. Publishers list 12,396 video streams and 29,245 snapshot feeds in that directory. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
 
 On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chromium. Within a 20-second sample window, 19 played video, 30 displayed a decoded image, and 3 returned no frame. Video required an advancing playhead and decoded frames. An image result can include a fallback snapshot, a cached image, or a publisher notice. Camera health varies over time.
 

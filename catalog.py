@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import playback
+import public_cctv
 from providers import SOURCES, parse
 
 ROOT = Path(__file__).resolve().parent
@@ -45,6 +46,7 @@ def read_catalog(directory=None):
                 r['still'] = still['url']
                 by_id.pop(still['id'], None)
     playback.apply(by_id, DATA / "playback", (directory/"playback") if directory else None)
+    public_cctv.merge(by_id, (row for group in public_cctv.GROUPS for row in read_group(group, directory)))
     return by_id
 
 def allowed(group, row):
@@ -58,6 +60,25 @@ class DirectoryRedirect(HTTPRedirectHandler):
                 or new.port not in (None, 443) or new.username is not None or new.password is not None):
             raise ValueError('unsupported directory redirect')
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def write_group(target, group, rows):
+    raw = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode()
+    with tempfile.TemporaryDirectory(dir=target) as folder:
+        temp = Path(folder)/(group+'.json.gz')
+        temp.write_bytes(gzip.compress(raw, mtime=0))
+        os.replace(temp, target/temp.name)
+
+
+def refresh_public_cctv(group, directory=None):
+    try:
+        rows = public_cctv.LOADERS[group]()
+        if not rows:
+            raise ValueError('Publisher returned no mapped webcams')
+        write_group(directory or DATA, group, rows)
+        return group, len(rows), None
+    except Exception as exc:
+        return group, 0, str(exc)
 
 
 def refresh(group,directory=None):
@@ -84,21 +105,7 @@ def refresh(group,directory=None):
             updated[c['id']] = c
         if not updated:
             raise ValueError('empty directory')
-        raw = json.dumps(list(updated.values()), ensure_ascii=False, separators=(',', ':')).encode()
-        with tempfile.NamedTemporaryFile(dir=target, delete=False) as tmp:
-            temp = Path(tmp.name)
-            try:
-                tmp.write(gzip.compress(raw, mtime=0))
-                tmp.flush()
-            except BaseException:
-                tmp.close()
-                temp.unlink()
-                raise
-        try:
-            os.replace(temp, target/(group+'.json.gz'))
-        finally:
-            if temp.exists():
-                temp.unlink()
+        write_group(target, group, list(updated.values()))
         return group, len(updated), None
     except Exception as e:
         return group, 0, str(e)
@@ -126,7 +133,8 @@ def update_catalog(directory=None):
     with ThreadPoolExecutor(max_workers=3) as pool:
         from itertools import chain
         jobs=chain(pool.map(lambda k:refresh(k,directory), SOURCES),
-                   pool.map(lambda k:refresh_playback(k,directory),playback.GROUPS))
+                   pool.map(lambda k:refresh_playback(k,directory),playback.GROUPS),
+                   pool.map(lambda k:refresh_public_cctv(k,directory),public_cctv.GROUPS))
         for group,count,error in jobs:
             if error:
                 print(f'{group}: retained existing catalog ({error})')
