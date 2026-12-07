@@ -14,13 +14,54 @@ Open **Ports → 8777 → Open in Browser**. If the port does not appear automat
 
 Locally, run `python3 NYC_CamGrid.py` or double-click **run_camgrid.bat** on Windows. Open **http://127.0.0.1:8777**. Use Python 3.8 or newer. Python dependencies and JavaScript package installs are unnecessary. Press **Ctrl+C** to stop the server.
 
+## Bundled U.S. road map
+
+CamGrid serves its default map from `data/us-roads.mbtiles`, included in the repository. It draws primary and secondary roads, populated places, coastlines, and major lakes as you pan and zoom. The app also draws the bundled state outlines, camera markers, and the active route. The map works as soon as the CamGrid server is reachable. In Codespaces your browser needs a connection to the running Codespace.
+
+For more street-level detail, open **Sources → Map → Add online Esri street detail**. If an online tile fails, the viewer switches back to the bundled map. Neighborhood streets and driveways have limited coverage in the bundled dataset. New driving routes, external address searches, live cameras, and live conditions still require their respective services.
+
+## Map layers and public services
+
+Open **Map layers** from Cameras, Routes or Sources. Switches control the map immediately. Camera-type switches also filter the directory and the ordered camera list on a planned drive. The full-route GeoJSON export includes the complete public traffic-camera corridor. This browser remembers your layer switches and selected service area.
+
+| Map symbol | Meaning |
+| --- | --- |
+| Green dot | Published video feed or video that played on this device |
+| Orange dot | Published snapshot feed or a snapshot received as a fallback |
+| Red dot | Playback failed in this browser on its most recent attempt within about two minutes |
+| Gray dot | The publisher provides its own player |
+| Purple state outline and label | Count of mapped Flock-tagged devices across that state |
+| T, B, aircraft | Passenger train, public bus, passenger-airline flight |
+
+A camera cluster has a colored ring showing the mix of feed types. Open a feed for its playback result. Catalog entries alone cannot establish whether a physical camera is operating.
+
+**Flock inventory.** The main Cameras tab shows a dated regional total. Select a state or open **Regional inventory totals** for the subset also tagged as license plate readers. The map includes all 50 states, Washington, D.C., and Puerto Rico. It shows state boundaries and aggregate counts. The selected area is checked hourly while visible. A failed request keeps the bundled or most recently retrieved report. Geofabrik may omit small tag combinations, which the viewer marks unpublished. The separate DeFlock inventory in **Sources** covers multiple manufacturers. [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Geofabrik Taginfo](https://taginfo.geofabrik.de/) · [DeFlock](https://deflock.me/)
+
+**Passenger services.** Enable a mode, choose a local service area and select **Show area**. **Use map center** selects the nearest listed area to the map center. Select a symbol or a service in the list to see its last reported position time and the destination or arrival information published for that service. Estimated times and scheduled times have separate labels. The viewer displays times in the browser’s time zone.
+
+| Layer | Coverage | Checks while enabled |
+| --- | --- | --- |
+| Trains | Amtrak passenger trains across the U.S. and local rail from participating agencies in the selected area | Intercity every 60 seconds, local every 45 seconds |
+| Buses | St. Louis Metro Transit, Columbus COTA, Cleveland GCRTA, Cincinnati Metro and Boston MBTA | Every 45 seconds |
+| Airline flights | Reports with recognized passenger-airline flight numbers within 100 nautical miles of the selected area. The directory includes 643 U.S. metro and airport areas | Every 3 minutes, subject to the publisher’s quota |
+
+The map removes aircraft positions older than five minutes, local transit positions older than six minutes, and intercity train positions older than twenty minutes. Source failures and check times appear in the layer panel. The browser pauses polling when hidden. The viewer draws the coordinates reported by the provider without animating a guessed path between fixes.
+
+Selecting a flight checks adsbdb for its **listed route**. A callsign reference can differ from a particular day’s destination and supplies no arrival estimate. For scheduled and estimated arrivals from an active flight record, a Codespace owner can configure their own **AVIATIONSTACK_ACCESS_KEY** as a Codespaces secret and restart the app with that variable available. Results depend on the provider plan and its records. Flight positions work without that key. The anonymous adsb.lol service permits 500 requests per day per IP. CamGrid honors its quota and retry interval. [adsb.lol coverage and license](https://www.adsb.lol/docs/open-data/api) · [adsbdb](https://www.adsbdb.com/) · [aviationstack documentation](https://aviationstack.com/documentation)
+
 ## Plan and review a drive
 
-1. Open **Routes**. Enter two cities with states, street addresses, or latitude and longitude pairs. Try **Columbus, OH** and **Cincinnati, OH**. City centers come from the bundled U.S. Census place directory. Address searches use OpenStreetMap Nominatim when needed. Choose among ambiguous matches before calculating the route.
+1. Open **Routes** and enter a street address, named landmark with its city and state, city, ZIP code, or latitude and longitude. **Pick on map** sets either endpoint directly. Keyboard users can pan with the arrow keys and press Enter to choose the map center. Cities and ZIP area centers come from bundled U.S. Census files. Street addresses try the Census address-range service, then OpenStreetMap searches. Named landmarks with a city can use a matched Wikipedia coordinate. Review suggested matches and press **Use selected locations**. A ZIP endpoint represents the ZIP area center. For example, try **1 E Main St, Columbus, OH 43215** to **Ohio Statehouse, Columbus, OH**.
 2. Choose a corridor width and click **Plan driving route**. OSRM calculates the driving path and a travel-time estimate using OpenStreetMap roads. Each camera with known coordinates inside the selected distance appears in road-mile order. The offset shows how far it lies from the route. Parallel roads, cross streets and opposite directions can appear. The drive estimate excludes live congestion.
 3. Select a camera to open its viewer. Use **Previous**, **Next**, or **Play sequence** to review the route. Automatic stepping advances every 15 seconds. **Fit route** returns to the full trip.
 4. Open **Route conditions** for NWS alerts at up to seven sampled locations and work-zone reports near the route. Toggle their map layers separately. Work-zone coverage includes Arizona, Indiana, Iowa, Kentucky, Maryland, Minnesota, Missouri, Ohio and Wisconsin. Roadwork follows published point or line-vertex locations and can include planned projects. Check the agency details and dates for each report. Weather between sampled points may differ. [NWS API](https://www.weather.gov/documentation/services-web-api) · [U.S. DOT work-zone registry](https://datahub.transportation.gov/d/69qe-yiui)
 5. Add observations under **Route notes**. **Save route** keeps the endpoints, corridor width and notes in this browser. Opening a saved route requests the current directory and conditions. **Export GeoJSON** downloads the route, camera sequence, notes and any loaded condition layers, including their check times.
+
+## Track your trip
+
+Plan a driving route, then choose **My trip → Track my trip**. Allow browser location access. In Codespaces, open port 8777 in its own browser tab. **Center on me** moves the map to your device. The blue dot and surrounding circle show the reported position and its accuracy.
+
+The panel shows miles along the road, miles remaining, and the device’s fix time. It pauses the mileage display when the fix is over 30 seconds old, its accuracy exceeds 100 meters, you leave the route, or several route sections fit the same fix. **Stop tracking**, leaving Routes, hiding the tab, or starting a different route ends the watch. Location fixes stay in tab memory and are excluded from saved routes and GeoJSON exports.
 
 ## Cameras, inventory and updates
 
@@ -32,30 +73,36 @@ Locally, run `python3 NYC_CamGrid.py` or double-click **run_camgrid.bat** on Win
 
 ## Update the existing GitHub fork
 
-The accompanying **CamGrid-road-operations.patch** applies to the nationwide update merged into `poweredbydishonor/NYC-CamGrid` at commit `1e251e5`. Upload the patch beside `NYC_CamGrid.py` in your Codespace's Explorer. Start from your fork's clean main branch and run these commands.
+The cumulative **CamGrid-public-layers.patch** applies to `poweredbydishonor/NYC-CamGrid` at the road-operations merge `1628f98` and includes the bundled map, previous trip tracker, new layers and address fixes. If your fork already has the trip tracker, use **CamGrid-public-layers-after-tracking.patch**. If it has only the bundled road-map update, use **CamGrid-public-layers-after-basemap.patch**. All three produce the same files from their respective starting versions.
+
+Upload the matching patch beside `NYC_CamGrid.py` in the Codespace Explorer. On a clean checkout, substitute your filename in the apply command.
 
 ```sh
 git switch main
 git pull --ff-only
-git switch -c road-operations
-git apply --check CamGrid-road-operations.patch && git apply --index CamGrid-road-operations.patch
+git switch -c public-map-layers
+git apply --index CamGrid-public-layers.patch
 python3 -m unittest discover -s tests
 python3 NYC_CamGrid.py --no-browser
 ```
 
-After testing the app, press **Ctrl+C**. Commit the staged changes and push them to your fork.
+Open **Ports → 8777 → Open in Browser**. After testing, press **Ctrl+C**. Commit the staged changes and push the branch.
 
 ```sh
-git commit -m "Add route planning, public road conditions and camera playback updates"
-git push -u origin road-operations
+git commit -m "Add public mobility layers and improve route address lookup"
+git push -u origin public-map-layers
 ```
 
-On GitHub, select **Compare & pull request**. Set the base to **your fork's main** and the compare branch to **road-operations**. Review the changes and merge. If the patch check reports a conflict with your own edits, the full ZIP contains the complete files for comparison.
+On GitHub, open a pull request from **public-map-layers** to **main** with **poweredbydishonor/NYC-CamGrid** as the base repository. Merge it when ready.
 
 ## Sources and credits
 
 CamGrid's linked map, layers and detail panels take design cues from Palantir's public descriptions of Map and Workshop. The application runs independently. [Foundry Map](https://www.palantir.com/docs/foundry/map/overview/) · [Foundry Workshop](https://www.palantir.com/docs/foundry/workshop/overview/)
 
-City lookup uses the U.S. Census Bureau's 2024 Gazetteer places. Routing and map data have external publishers and require internet access. [U.S. Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) · [OSRM](https://project-osrm.org/) · [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+City lookup uses the U.S. Census Bureau's 2024 Gazetteer places. The local map uses 2026 Census TIGER/Line roads and Natural Earth geography. OSRM uses OpenStreetMap routing data. [Map sources and rebuild instructions](tools/BASEMAP.md) · [U.S. Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) · [OSRM](https://project-osrm.org/) · [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
+The ZIP area reference uses the U.S. Census 2024 national ZCTA gazetteer. U.S. scheduled-service airport areas use public-domain OurAirports coordinates. The bundled regional counts in `data/flock-regions.json` are derived from OpenStreetMap via Geofabrik and distributed under ODbL 1.0. The dataset date is included for each area. [Census Gazetteer files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) · [OurAirports data](https://ourairports.com/data/) · [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/)
+
+Public passenger information comes from the respective agencies and publishers. [Amtraker API](https://api-v3.amtraker.com/) · [St. Louis Metro Transit](https://www.metrostlouis.org/developer-resources/) · [COTA](https://www.cota.com/data/) · [GCRTA](https://www.riderta.com/developers) · [Cincinnati Metro](https://www.go-metro.com/about/developer-data/) · [MBTA](https://www.mbta.com/developers/v3-api)
 
 Original NYC CamGrid © Alex Popov, MIT license. Traffic media belongs to its publishers. Regional and national data notices and frontend library licenses are included in `licenses/`. [Security policy](SECURITY.md)

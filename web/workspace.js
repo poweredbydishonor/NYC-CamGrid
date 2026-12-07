@@ -1,8 +1,10 @@
 'use strict';
 const roadLayer=L.layerGroup(), workMarkers=L.layerGroup(), weatherMarkers=L.layerGroup();
 const routePageSize=15;
+const tripTracker=createTripTracker();
 let tour=null;
 let trip=null, tripNotes=[], routePage=0, activeStop=-1, routeRequest=0, inventoryRequest=0;
+let routeStops=[];
 let matched=new Map(), saved=[], savedId=null, conditionsFor={}, pendingConditions=new Set();
 let renewing=null;
 let directoryVersion='', directoryPolling=false, inventoryDue=0, conditionsDue=0;
@@ -10,8 +12,8 @@ try {saved=JSON.parse(localStorage.getItem('camgrid.routes')||'[]');if(!Array.is
 const niceTime=value=>value?new Date(value).toLocaleString():'unknown';
 const feature=(geometry,properties)=>({type:'Feature',geometry,properties});
 
-async function api(name,body) {
-  const response=await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function api(name,body,signal) {
+  const response=await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
   if(!response.ok){
     const text=await response.text();
     const error=Error(text.length<180 && !text.includes('<') ? text : 'Request failed (HTTP '+response.status+')');
@@ -20,7 +22,9 @@ async function api(name,body) {
   return response.json();
 }
 function changeTab(tab) {
+  endPicking();if(typeof showLayerPanel==='function')showLayerPanel(false);
   stopTour();stopFinding();if(patrol)el('patrol').click();
+  if(workspaceTab==='route' && tab!=='route')tripTracker.stop();
   workspaceTab=tab;el('controls').hidden=false;
   el('collapse').textContent='−';el('collapse').setAttribute('aria-expanded','true');
   for(const [key,id] of [['camera','cameraTools'],['route','routeTools'],['sources','sourceTools']])el(id).hidden=tab!==key;
@@ -53,36 +57,48 @@ function drawRoad(){
 function fitRoute(){
   if(!trip)return;
   const wide=window.innerWidth>740;
-  map.fitBounds(L.geoJSON(trip.geometry).getBounds(),{paddingTopLeft:wide?[350,30]:[12,45],paddingBottomRight:[24,35],maxZoom:16});
+  map.fitBounds(L.geoJSON(trip.geometry).getBounds(),{paddingTopLeft:wide?[350,30]:[12,45],paddingBottomRight:[24,35],maxZoom:16,animate:false});
 }
 el('fit').onclick=fitRoute;
+function updateRouteSelection(){
+  if(!trip)return;
+  const previous=routeStops[activeStop]?.id;
+  routeStops=trip.stops.filter(stop=>{const c=byId.get(stop.id);return c && cameraEnabled(c);});
+  matched=new Map(routeStops.map((stop,index)=>[stop.id,index]));
+  routeCameras=routeStops.map(s=>byId.get(s.id));
+  activeStop=matched.get(previous)??-1;
+  routePage=Math.min(routePage,Math.max(0,Math.ceil(routeStops.length/routePageSize)-1));
+  el('stopCount').textContent=routeStops.length===trip.stops.length?count(routeStops.length):count(routeStops.length)+' / '+count(trip.stops.length);
+  if(!routeStops.length)stopTour();
+  renderStops();markRouteStop(current?.id);
+}
 function renderStops() {
   if(!trip)return;
   const rows=el('stops');rows.replaceChildren();
   const start=routePage*routePageSize;
-  for(let index=start;index<Math.min(trip.stops.length,start+routePageSize);index++){
-    const stop=trip.stops[index],camera=byId.get(stop.id);
+  for(let index=start;index<Math.min(routeStops.length,start+routePageSize);index++){
+    const stop=routeStops[index],camera=byId.get(stop.id);
     if(!camera)continue;
     const row=textNode('button','');row.className='routeRow';row.classList.toggle('active',activeStop===index);
     const info=textNode('span',camera.name);
     info.append(textNode('small','Mile '+stop.mile.toFixed(1)+' · '+stop.offset.toFixed(2)+' mi from road · '+label(camera)));
     row.append(textNode('b',String(index+1)),info);row.onclick=()=>selectStop(index);rows.append(row);
   }
-  if(!trip.stops.length)rows.append(textNode('p','No mapped cameras in this corridor. Try a wider distance.'));
-  el('sequence').disabled=!trip.stops.length;
-  el('prevStops').disabled=routePage===0;el('nextStops').disabled=start+routePageSize>=trip.stops.length;
-  el('stopPage').textContent=trip.stops.length?count(start+1)+'–'+count(Math.min(trip.stops.length,start+routePageSize)):'';
+  if(!routeStops.length)rows.append(textNode('p',trip.stops.length?'Camera layers in this corridor are hidden.':'No mapped cameras in this corridor. Try a wider distance.'));
+  el('sequence').disabled=!routeStops.length;
+  el('prevStops').disabled=routePage===0;el('nextStops').disabled=start+routePageSize>=routeStops.length;
+  el('stopPage').textContent=routeStops.length?count(start+1)+'–'+count(Math.min(routeStops.length,start+routePageSize)):'';
 }
 function selectStop(index){
-  const s=trip?.stops[index],c=s&&byId.get(s.id);if(c)openCamera(c,true);
+  const s=routeStops[index],c=s&&byId.get(s.id);if(c)openCamera(c,true);
 }
 function markRouteStop(id) {
   const index=matched.get(id);
   el('stopNav').hidden=workspaceTab!=='route'||index===undefined;
   if(el('stopNav').hidden)return;
   activeStop=index;routePage=Math.floor(index/routePageSize);
-  el('stopPosition').textContent=(index+1)+' / '+count(trip.stops.length)+' · mile '+trip.stops[index].mile.toFixed(1);
-  el('prevCam').disabled=!index;el('nextCam').disabled=index===trip.stops.length-1;
+  el('stopPosition').textContent=(index+1)+' / '+count(routeStops.length)+' · mile '+routeStops[index].mile.toFixed(1);
+  el('prevCam').disabled=!index;el('nextCam').disabled=index===routeStops.length-1;
   renderStops();
 }
 function selectMapGroup(views){
@@ -95,52 +111,95 @@ function stopTour(){
 }
 el('sequence').onclick=()=>{
   if(tour){stopTour();return;}
-  if(!trip?.stops.length)return;
-  const first=activeStop<0||activeStop>=trip.stops.length-1?0:activeStop;
+  if(!routeStops.length)return;
+  const first=activeStop<0||activeStop>=routeStops.length-1?0:activeStop;
   selectStop(first);
   el('sequence').textContent='Pause sequence';el('sequence').setAttribute('aria-pressed','true');
   tour=setInterval(()=>{
     if(document.hidden)return;
-    if(activeStop>=trip.stops.length-1){stopTour();return;}
+    if(activeStop>=routeStops.length-1){stopTour();return;}
     selectStop(activeStop+1);
   },15000);
 };
 el('prevCam').onclick=()=>selectStop(activeStop-1);el('nextCam').onclick=()=>selectStop(activeStop+1);
 el('prevStops').onclick=()=>{routePage--;renderStops();};el('nextStops').onclick=()=>{routePage++;renderStops();};
 
+let pickingEndpoint=null;
+const mapElement=map.getContainer();
+function endPicking(){
+  if(!pickingEndpoint)return;
+  const button=el(pickingEndpoint==='start'?'pickStart':'pickEnd');
+  button.textContent='Pick on map';button.setAttribute('aria-pressed','false');
+  mapElement.classList.remove('picking');pickingEndpoint=null;
+  el('routeStatus').textContent=trip?trip.start.label+' → '+trip.end.label:'';
+}
+function setPickedPoint(point){
+  const field=el(pickingEndpoint);
+  field.value=point.lat.toFixed(6)+', '+point.lng.toFixed(6);
+  field.dispatchEvent(new Event('input'));
+  endPicking();
+  field.focus();
+  el('routeStatus').textContent='Map point selected. Choose Plan driving route when both locations are ready.';
+}
+for(const id of ['start','end']){
+  const button=el(id==='start'?'pickStart':'pickEnd');
+  button.onclick=()=>{
+    const cancel=pickingEndpoint===id;endPicking();if(cancel)return;
+    if(typeof showLayerPanel==='function')showLayerPanel(false);
+    pickingEndpoint=id;button.textContent='Cancel';button.setAttribute('aria-pressed','true');
+    mapElement.classList.add('picking');mapElement.focus();
+    el('routeStatus').textContent='Select the '+(id==='start'?'starting point':'destination')+
+      ' on the map. Keyboard: pan with arrows and press Enter at the center. Escape cancels.';
+  };
+}
+mapElement.addEventListener('click',event=>{
+  if(!pickingEndpoint || event.target.closest('.leaflet-control'))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  setPickedPoint(map.mouseEventToLatLng(event));
+},true);
+document.addEventListener('keydown',event=>{
+  if(!pickingEndpoint)return;
+  if(event.key==='Escape'){event.preventDefault();endPicking();}
+  if(event.key==='Enter' && event.target===mapElement){event.preventDefault();setPickedPoint(map.getCenter());}
+},true);
+
 const optionsFor={start:[],end:[]};
-function clearChoices(id){el(id+'Choice').hidden=true;optionsFor[id]=[];}
-for(const id of ['start','end'])el(id).oninput=()=>{clearChoices(id);routeRequest++;el('plan').disabled=false;};
+const acceptedEndpoint={start:null,end:null};
+function clearChoices(id){el(id+'Choice').hidden=true;optionsFor[id]=[];el('plan').textContent='Plan driving route';}
+for(const id of ['start','end'])el(id).oninput=()=>{acceptedEndpoint[id]=null;clearChoices(id);routeRequest++;el('plan').disabled=false;};
 function inputValue(id){
   const select=el(id+'Choice');
-  return select.hidden?el(id).value.trim():optionsFor[id][Number(select.value)];
+  if(!select.hidden)return optionsFor[id][Number(select.value)];
+  const value=el(id).value.trim();
+  return acceptedEndpoint[id]?.label===value?acceptedEndpoint[id]:value;
 }
 function loadChoices(choices){
   for(const id of ['start','end']){
     const select=el(id+'Choice');optionsFor[id]=choices[id];select.replaceChildren();
-    for(const [i,p] of choices[id].entries())select.add(new Option(p.label,String(i)));
+    for(const [i,p] of choices[id].entries())select.add(new Option(p.label+(p.source?' · '+p.source:''),String(i)));
     select.hidden=false;
   }
-  el('routeStatus').textContent='Choose the matching locations, then plan the route.';
+  el('routeStatus').textContent='Review the suggested locations, then select Use selected locations.';
+  el('plan').textContent='Use selected locations';
 }
 async function buildRoute(start,end,width,restore=null){
+  endPicking();
   const seq=++routeRequest;
   el('plan').disabled=true;el('routeStatus').textContent='Finding the driving route…';
   try {
     const result=await api('route',{start,end,width});
     if(seq!==routeRequest)return;
     if(result.choices){loadChoices(result.choices);return;}
-    closeCamera();trip=result;matched=new Map(result.stops.map((v,i)=>[v.id,i]));
-    routeCameras=trip.stops.map(v=>byId.get(v.id)).filter(Boolean);
+    tripTracker.stop();closeCamera();trip=result;routeStops=[];
     routePage=0;activeStop=-1;conditionsFor={};workMarkers.clearLayers();weatherMarkers.clearLayers();
     tripNotes=restore?.notes?.slice()||[];savedId=restore?.id||null;
-    for(const id of ['start','end']){el(id).value=trip[id].label;clearChoices(id);}
+    for(const id of ['start','end']){acceptedEndpoint[id]=trip[id];el(id).value=trip[id].label;clearChoices(id);}
     el('width').value=String(width);
     el('routeStatus').textContent=trip.start.label+' → '+trip.end.label;
     el('roadMiles').textContent=(trip.meters/1609.344).toLocaleString('en-US',{maximumFractionDigits:1});
     const mins=Math.round(trip.seconds/60);
     el('travelTime').textContent=mins>=60?Math.floor(mins/60)+'h '+mins%60+'m':mins+'m';
-    el('stopCount').textContent=count(trip.stops.length);el('routeResults').hidden=false;
+    updateRouteSelection();el('routeResults').hidden=false;
     el('mapStatus').textContent='Driving route · © OpenStreetMap contributors / OSRM';
     drawRoad();renderMap();fitRoute();renderStops();renderNotes();refreshConditions();
   }catch(error){if(seq===routeRequest)el('routeStatus').textContent=(trip?'Showing previous route. ':'')+error.message;}
@@ -174,11 +233,7 @@ async function renewTrip(selected){
   const promise=(async()=>{
     const result=await api('route',{start:selected.start,end:selected.end,width:selected.width});
     if(trip!==selected)return;
-    const selectedId=current?.id;
-    trip=result;matched=new Map(result.stops.map((s,i)=>[s.id,i]));
-    routeCameras=trip.stops.map(s=>byId.get(s.id)).filter(Boolean);
-    routePage=Math.min(routePage,Math.max(0,Math.ceil(trip.stops.length/routePageSize)-1));
-    el('stopCount').textContent=count(trip.stops.length);renderStops();renderMap();markRouteStop(selectedId);
+    tripTracker.refresh(result);trip=result;updateRouteSelection();renderMap();
     drawRoad();refreshConditions();
   })();
   renewing={selected,promise};
@@ -243,7 +298,7 @@ function renderNotes(){
 }
 el('addNote').onclick=()=>{
   const text=el('note').value.trim();if(!text||!trip)return;
-  const stop=el('viewer').hidden?null:trip.stops[matched.get(current?.id)];
+  const stop=el('viewer').hidden?null:routeStops[matched.get(current?.id)];
   tripNotes.push({text,time:new Date().toISOString(),camera:stop?.id||null,name:stop?byId.get(stop.id)?.name:null});
   el('note').value='';renderNotes();if(savedId)saveTrip();
 };

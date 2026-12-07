@@ -1,18 +1,11 @@
 'use strict';
 const el = id => document.getElementById(id);
-const map = L.map('map', {preferCanvas:true, zoomControl:false, minZoom:2, maxZoom:19}).setView([38.5,-96.4],4);
+const map = L.map('map', {preferCanvas:true, zoomControl:false, zoomAnimation:false, minZoom:2, maxZoom:19}).setView([38.5,-96.4],4);
 L.control.zoom({position:'bottomright'}).addTo(map);
-const tiles = L.tileLayer('/tiles/base/{z}/{x}/{y}',{maxNativeZoom:16,maxZoom:19,attribution:'Tiles © Esri'}).addTo(map);
-const labels = L.tileLayer('/tiles/labels/{z}/{x}/{y}',{maxNativeZoom:16,maxZoom:19}).addTo(map);
-let tileErrors = 0;
-tiles.on('tileerror', () => {
-  if (++tileErrors === 6) {
-    tiles.remove(); labels.remove();
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-  }
-});
+addBaseMap(map);
 const dots = L.layerGroup().addTo(map);
 const boundsByState = new Map();
+let stateGeometry=null;
 const byId = new Map();
 let cameras = [], regions = {}, filtered = [], page = 0, region = '', group = null;
 let workspaceTab='camera', routeCameras=null;
@@ -24,13 +17,46 @@ const coord = c => c.lat !== null && c.lon !== null;
 const textNode = (tag, text) => {const n=document.createElement(tag); n.textContent=text; return n;};
 const label = c => c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
 
+const cameraStyle = {
+  hls:{color:'#36d991',name:'Video'}, image:{color:'#ff9d45',name:'Snapshot'},
+  failed:{color:'#ff5865',name:'Playback unavailable'}, link:{color:'#aab9c7',name:'Publisher player'}
+};
+const enabledCameras = new Set(Object.keys(cameraStyle));
+const recent = new Map();
+function cameraKind(camera) {
+  const result = recent.get(camera.id);
+  return result && Date.now()-result.time < 120000 ? result.kind : camera.kind;
+}
+function cameraEnabled(camera) {return enabledCameras.has(cameraKind(camera));}
+
+function cameraCluster(views) {
+  const counts = {};
+  for (const c of views) {
+    const kind = cameraKind(c);
+    counts[kind] = (counts[kind] || 0) + 1;
+  }
+  const badge = textNode('span','');
+  badge.className = 'clusterRing';
+  let at = 0;
+  const bands = [], descriptions = [];
+  for (const [kind,total] of Object.entries(counts)) {
+    const next = at + 100 * total/views.length;
+    bands.push(cameraStyle[kind].color+' '+at+'% '+next+'%');
+    descriptions.push(cameraStyle[kind].name+' '+count(total)); at=next;
+  }
+  badge.style.background = bands.length===1 ? cameraStyle[cameraKind(views[0])].color : 'conic-gradient('+bands.join(',')+')';
+  badge.append(textNode('span',count(views.length)));
+  return {icon:L.divIcon({className:'cameraCluster',html:badge,iconSize:[33,33]}),
+    title:descriptions.join(' · ')};
+}
+
 function renderMap() {
   dots.clearLayers();
   const bounds = map.getBounds().pad(.08), zoom = map.getZoom(), cells = new Map();
   const cellSize = zoom >= 15 ? 10 : zoom >= 11 ? 30 : 54;
   const plotted=workspaceTab==='route' && routeCameras ? (el('camLayer').checked?routeCameras:[]) : filtered;
   for (const c of plotted) {
-    if (!coord(c) || !bounds.contains([c.lat,c.lon])) continue;
+    if (!cameraEnabled(c) || !coord(c) || !bounds.contains([c.lat,c.lon])) continue;
     const p = map.project([c.lat,c.lon],zoom);
     const key = Math.floor(p.x/cellSize)+','+Math.floor(p.y/cellSize);
     if (!cells.has(key)) cells.set(key,[]);
@@ -39,13 +65,14 @@ function renderMap() {
   for (const views of cells.values()) {
     const c = views[0];
     if (views.length===1) {
-      const marker = L.circleMarker([c.lat,c.lon],{radius:5,weight:1,color:'#c4ffe3',fillColor:'#35c98a',fillOpacity:.95}).addTo(dots);
-      marker.bindTooltip(textNode('span',c.name));
+      const style=cameraStyle[cameraKind(c)];
+      const marker=L.circleMarker([c.lat,c.lon],{radius:5,weight:1,color:'#14202a',fillColor:style.color,fillOpacity:1}).addTo(dots);
+      marker.bindTooltip(textNode('span',c.name+' · '+style.name));
       marker.on('click',()=>openCamera(c));
     } else {
       const center = L.latLngBounds(views.map(c=>[c.lat,c.lon]));
-      const icon = L.divIcon({className:'cluster',html:count(views.length),iconSize:[34,32]});
-      L.marker(center.getCenter(),{icon,title:count(views.length)+' camera views'}).addTo(dots).on('click',()=>{
+      const options = cameraCluster(views);
+      L.marker(center.getCenter(),options).addTo(dots).on('click',()=>{
         if (zoom<17 && !center.getNorthEast().equals(center.getSouthWest())) {
           map.fitBounds(center,{maxZoom:zoom+3,padding:[35,35]});
         } else {
@@ -67,6 +94,8 @@ function listResults() {
   const list=el('list'); list.replaceChildren();
   for (const c of rows.slice(start,start+pageSize)) {
     const b=textNode('button',c.name);
+    const swatch=document.createElement('i');swatch.className='key '+cameraKind(c);
+    b.prepend(swatch);
     const checked=recent.get(c.id);
     const last=checked && Date.now()-checked.time<120000 ? ({failed:' · unavailable on last try',image:' · snapshot received',hls:' · played here'})[checked.kind] : '';
     b.appendChild(textNode('small',c.state+' · '+label(c)+(last||'')));
@@ -76,13 +105,28 @@ function listResults() {
   el('prev').disabled=page===0; el('next').disabled=start+pageSize>=rows.length;
   el('page').textContent=rows.length?count(start+1)+'–'+count(Math.min(start+pageSize,rows.length)):'';
 }
-function filter() {
-  stopFinding();
+function updateCameraRows(reset) {
   const kind=el('kind').value;
   const term=el('query').value.trim().toLowerCase(), area=el('borough').value;
-  filtered=cameras.filter(c=>(!kind||c.kind===kind) && (!region||c.state===region) && (!area||c.area===area) && (!term||c.search.includes(term)));
-  group=null; page=0; listResults(); renderMap();
+  filtered=cameras.filter(c=>cameraEnabled(c) && (!kind||cameraKind(c)===kind) && (!region||c.state===region) && (!area||c.area===area) && (!term||c.search.includes(term)));
+  if(reset){group=null;page=0;}
+  else {if(group)group=group.filter(cameraEnabled);page=Math.min(page,Math.max(0,Math.ceil((group||filtered).length/pageSize)-1));}
+  listResults();renderMap();
 }
+function filter(){stopFinding();updateCameraRows(true);}
+let paintPending=false;
+function repaintCameraStatus(){
+  if(paintPending)return;
+  paintPending=true;
+  requestAnimationFrame(()=>{paintPending=false;updateRouteSelection();updateCameraRows(false);});
+}
+function expireCameraStatus(){
+  let changed=false;
+  for(const [id,hit] of recent)if(Date.now()-hit.time>=120000){recent.delete(id);changed=true;}
+  if(changed)repaintCameraStatus();
+}
+setInterval(expireCameraStatus,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireCameraStatus();});
 function chooseRegion(value) {
   region=value; el('region').value=value; el('query').value=''; el('borough').value='';
   el('boroughs').hidden=region!=='New York';
@@ -95,9 +139,10 @@ function chooseRegion(value) {
     'District of Columbia':'TrafficView snapshots timed out during testing.'};
   note.textContent=notes[value]||''; note.hidden=!note.textContent;
   filter();
-  if (!value) map.setView([38.5,-96.4],4);
-  else if (value==='Alaska') map.setView([63,-151],4);
-  else if (boundsByState.has(value)) map.fitBounds(boundsByState.get(value),{padding:[34,34],maxZoom:11});
+  document.dispatchEvent(new CustomEvent('regionchange',{detail:value}));
+  if (!value) map.setView([38.5,-96.4],4,{animate:false});
+  else if (value==='Alaska') map.setView([63,-151],4,{animate:false});
+  else if (boundsByState.has(value)) map.fitBounds(boundsByState.get(value),{padding:[34,34],maxZoom:11,animate:false});
 }
 el('region').onchange=e=>chooseRegion(e.target.value);
 document.querySelectorAll('[data-region]').forEach(b=>b.onclick=()=>chooseRegion(b.dataset.region));
@@ -106,7 +151,6 @@ el('query').onkeydown=e=>{if(e.key==='Enter') el('list').querySelector('button')
 el('prev').onclick=()=>{page--;listResults();}; el('next').onclick=()=>{page++;listResults();};
 el('collapse').onclick=()=>{const show=el('controls').hidden;el('controls').hidden=!show;el('collapse').textContent=show?'−':'+';el('collapse').setAttribute('aria-expanded',String(show));};
 
-const recent = new Map();
 let cancelFind = null;
 
 function media(box,c,stillOnly=false,onResult=()=>{}) {
@@ -117,7 +161,9 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
   let stopped=false, poll, watchdog, hls, video, request, objectURL, image;
   function report(kind) {
     if(stopped) return;
+    const last=recent.get(c.id);
     recent.set(c.id,{kind,time:Date.now()});
+    if(!last || last.kind!==kind || Date.now()-last.time>=120000)repaintCameraStatus();
     onResult(kind);
   }
   function stopVideo() {
@@ -282,6 +328,7 @@ async function findFeed() {
 }
 el('find').onclick=findFeed;
 function openCamera(c,zoom=false,onResult){
+  if(typeof showLayerPanel==='function')showLayerPanel(false);
   if(!onResult)stopFinding();
   if(typeof markRouteStop==='function')markRouteStop(c.id);
   if(stopViewer)stopViewer();current=c;stillMode=false;el('viewer').hidden=false;
@@ -294,7 +341,7 @@ function openCamera(c,zoom=false,onResult){
   if(ring)ring.remove();ring=null;
   if(coord(c)){
     ring=L.circleMarker([c.lat,c.lon],{radius:10,color:'white',fill:false,weight:2,interactive:false}).addTo(map);
-    if(zoom)map.setView([c.lat,c.lon],Math.max(map.getZoom(),14));
+    if(zoom)map.setView([c.lat,c.lon],Math.max(map.getZoom(),14),{animate:false});
   }
 }
 function closeCamera(){if(typeof stopTour==='function')stopTour();stopFinding();if(stopViewer)stopViewer();stopViewer=null;current=null;el('viewer').hidden=true;if(ring)ring.remove();ring=null;}
@@ -338,7 +385,7 @@ document.onkeydown=e=>{if(e.key==='Escape'){if(patrol)el('patrol').click();close
 async function jsonFile(url){const r=await fetch(url);if(!r.ok)throw Error();return r.json();}
 async function boot(){
   [cameras,regions]=await Promise.all([jsonFile('/cams'),jsonFile('/regions')]);
-  const states=await jsonFile('/states.json');
+  const states=await jsonFile('/states.json');stateGeometry=states;
   L.geoJSON(states,{interactive:false,style:{color:'#748a7c',fill:false,weight:1,opacity:.5},
     onEachFeature:(f,l)=>boundsByState.set(f.properties.name,l.getBounds())}).addTo(map);
   for(const name of Object.keys(regions).sort())el('region').add(new Option(name,name));

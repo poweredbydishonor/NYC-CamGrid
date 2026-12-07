@@ -1,0 +1,267 @@
+{
+  "": {
+    "asOf": "2026-11-30T21:26:15Z",
+    "count": 116275,
+    "readers": 112992
+  },
+  "Alabama": {
+    "asOf": "2026-11-30T20:46:41Z",
+    "count": 2699,
+    "readers": 2617
+  },
+  "Alaska": {
+    "asOf": "2026-11-30T21:19:25Z",
+    "count": 27,
+    "readers": null
+  },
+  "Arizona": {
+    "asOf": "2026-11-30T21:18:07Z",
+    "count": 2342,
+    "readers": 2180
+  },
+  "Arkansas": {
+    "asOf": "2026-11-30T20:52:30Z",
+    "count": 1022,
+    "readers": 1003
+  },
+  "California": {
+    "asOf": "2026-11-30T21:25:39Z",
+    "count": 16625,
+    "readers": 16279
+  },
+  "Colorado": {
+    "asOf": "2026-11-30T21:04:58Z",
+    "count": 2265,
+    "readers": 2182
+  },
+  "Connecticut": {
+    "asOf": "2026-11-30T20:23:15Z",
+    "count": 695,
+    "readers": null
+  },
+  "Delaware": {
+    "asOf": "2026-11-30T20:54:01Z",
+    "count": 396,
+    "readers": 376
+  },
+  "District of Columbia": {
+    "asOf": "2026-11-30T20:54:01Z",
+    "count": 126,
+    "readers": null
+  },
+  "Florida": {
+    "asOf": "2026-11-30T21:22:08Z",
+    "count": 7269,
+    "readers": 7140
+  },
+  "Georgia": {
+    "asOf": "2026-11-30T21:21:00Z",
+    "count": 9626,
+    "readers": 9459
+  },
+  "Hawaii": {
+    "asOf": "2026-11-30T12:31:53Z",
+    "count": 68,
+    "readers": null
+  },
+  "Idaho": {
+    "asOf": "2026-11-30T20:56:59Z",
+    "count": 365,
+    "readers": 356
+  },
+  "Illinois": {
+    "asOf": "2026-11-30T21:26:15Z",
+    "count": 5618,
+    "readers": 5499
+  },
+  "Indiana": {
+    "asOf": "2026-11-30T21:17:50Z",
+    "count": 3484,
+    "readers": 3411
+  },
+  "Iowa": {
+    "asOf": "2026-11-30T20:54:49Z",
+    "count": 828,
+    "readers": 823
+  },
+  "Kansas": {
+    "asOf": "2026-11-30T21:13:32Z",
+    "count": 1317,
+    "readers": 1293
+  },
+  "Kentucky": {
+    "asOf": "2026-11-30T21:16:34Z",
+    "count": 1709,
+    "readers": 1695
+  },
+  "Louisiana": {
+    "asOf": "2026-11-30T20:58:29Z",
+    "count": 1788,
+    "readers": 1773
+  },
+  "Maine": {
+    "asOf": "2026-11-30T20:11:10Z",
+    "count": 39,
+    "readers": null
+  },
+  "Maryland": {
+    "asOf": "2026-11-30T21:25:34Z",
+    "count": 846,
+    "readers": null
+  },
+  "Massachusetts": {
+    "asOf": "2026-11-30T21:17:18Z",
+    "count": 919,
+    "readers": null
+  },
+  "Michigan": {
+    "asOf": "2026-11-30T21:25:48Z",
+    "count": 3107,
+    "readers": 3020
+  },
+  "Minnesota": {
+    "asOf": "2026-11-30T21:14:52Z",
+    "count": 1572,
+    "readers": 1554
+  },
+  "Mississippi": {
+    "asOf": "2026-11-30T21:16:27Z",
+    "count": 1042,
+    "readers": 1020
+  },
+  "Missouri": {
+    "asOf": "2026-11-30T21:13:34Z",
+    "count": 2536,
+    "readers": 2521
+  },
+  "Montana": {
+    "asOf": "2026-11-30T15:46:15Z",
+    "count": 75,
+    "readers": null
+  },
+  "Nebraska": {
+    "asOf": "2026-11-30T21:09:58Z",
+    "count": 428,
+    "readers": 424
+  },
+  "Nevada": {
+    "asOf": "2026-11-30T21:11:27Z",
+    "count": 845,
+    "readers": 810
+  },
+  "New Hampshire": {
+    "asOf": "2026-11-30T20:53:40Z",
+    "count": 17,
+    "readers": null
+  },
+  "New Jersey": {
+    "asOf": "2026-11-30T20:54:32Z",
+    "count": 1249,
+    "readers": 1234
+  },
+  "New Mexico": {
+    "asOf": "2026-11-30T21:22:16Z",
+    "count": 861,
+    "readers": 749
+  },
+  "New York": {
+    "asOf": "2026-11-30T21:17:32Z",
+    "count": 2291,
+    "readers": 2142
+  },
+  "North Carolina": {
+    "asOf": "2026-11-30T21:25:53Z",
+    "count": 3517,
+    "readers": 3438
+  },
+  "North Dakota": {
+    "asOf": "2026-11-30T18:06:02Z",
+    "count": 128,
+    "readers": null
+  },
+  "Ohio": {
+    "asOf": "2026-11-30T21:16:44Z",
+    "count": 6203,
+    "readers": 6121
+  },
+  "Oklahoma": {
+    "asOf": "2026-11-30T21:25:15Z",
+    "count": 1219,
+    "readers": 1197
+  },
+  "Oregon": {
+    "asOf": "2026-11-30T20:28:55Z",
+    "count": 336,
+    "readers": null
+  },
+  "Pennsylvania": {
+    "asOf": "2026-11-30T21:20:26Z",
+    "count": 1526,
+    "readers": 1440
+  },
+  "Puerto Rico": {
+    "asOf": "2026-11-30T17:30:46Z",
+    "count": 153,
+    "readers": null
+  },
+  "Rhode Island": {
+    "asOf": "2026-11-30T17:12:49Z",
+    "count": 316,
+    "readers": 299
+  },
+  "South Carolina": {
+    "asOf": "2026-11-30T20:12:21Z",
+    "count": 2003,
+    "readers": 1964
+  },
+  "South Dakota": {
+    "asOf": "2026-11-30T20:40:07Z",
+    "count": 322,
+    "readers": 260
+  },
+  "Tennessee": {
+    "asOf": "2026-11-30T21:24:00Z",
+    "count": 3282,
+    "readers": 3178
+  },
+  "Texas": {
+    "asOf": "2026-11-30T21:26:06Z",
+    "count": 16253,
+    "readers": 15839
+  },
+  "Utah": {
+    "asOf": "2026-11-30T21:23:49Z",
+    "count": 809,
+    "readers": null
+  },
+  "Vermont": {
+    "asOf": "2026-11-30T20:36:53Z",
+    "count": 18,
+    "readers": null
+  },
+  "Virginia": {
+    "asOf": "2026-11-30T21:17:45Z",
+    "count": 2773,
+    "readers": 2329
+  },
+  "Washington": {
+    "asOf": "2026-11-30T21:06:51Z",
+    "count": 2011,
+    "readers": 1945
+  },
+  "West Virginia": {
+    "asOf": "2026-11-30T21:17:45Z",
+    "count": 220,
+    "readers": 209
+  },
+  "Wisconsin": {
+    "asOf": "2026-11-30T21:21:03Z",
+    "count": 1589,
+    "readers": 1571
+  },
+  "Wyoming": {
+    "asOf": "2026-11-30T20:53:38Z",
+    "count": 67,
+    "readers": null
+  }
+}
