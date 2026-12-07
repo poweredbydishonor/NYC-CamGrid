@@ -1,60 +1,61 @@
-# CamGrid US
+# CamGrid Road Operations
 
-Browse public U.S. traffic-camera views by state, road, or intersection. **Missouri** and **Ohio** have one-click filters. The catalog includes all 50 states, Washington, D.C., and Puerto Rico. The coverage table gives the count and media check for each jurisdiction. [Coverage and sources](COVERAGE.md)
+Explore public traffic cameras, plan a drive, and step through cameras in travel order. The U.S. directory includes all 50 states, Washington, D.C., and Puerto Rico. Missouri and Ohio have one-click filters. [Camera counts and playback checks](COVERAGE.md)
 
-## Run locally
+## Run in GitHub Codespaces
 
-Extract the ZIP into a folder. Keep the `web`, `data`, and `licenses` directories alongside the Python files.
-
-On Windows, double-click **run_camgrid.bat**. On macOS or Linux, run the following in the extracted folder using Python 3.8 or newer.
+Open a Codespace on the branch containing this release. Run the following command in the repository terminal.
 
 ```sh
-python3 NYC_CamGrid.py
+python3 NYC_CamGrid.py --no-browser
 ```
 
-CamGrid opens **http://127.0.0.1:8777** in your browser. Press **Ctrl+C** in the terminal to stop it. The Python server uses the standard library. The JavaScript map and video player are bundled. Internet access is required for current images, video, and street tiles. The bundled directory and state outlines load locally.
+Open **Ports → 8777 → Open in Browser**. If the port does not appear automatically, choose **Forward a Port** and enter **8777**. Keep the port visibility **Private**. The app refreshes while its server is running. When a Codespace has stopped, restart the server after reopening it.
 
-## Use the viewer
+Locally, run `python3 NYC_CamGrid.py` or double-click **run_camgrid.bat** on Windows. Open **http://127.0.0.1:8777**. Use Python 3.8 or newer. Python dependencies and JavaScript package installs are unnecessary. Press **Ctrl+C** to stop the server.
 
-- Choose a state or search the nationwide directory. A numbered map marker contains several views. Click it to zoom in or list views at the same location.
-- Select a camera to load its image or video. **Received** is your local frame retrieval time. Look for a timestamp in the image to check when the publisher captured it. Agencies can supply old images or maintenance notices.
-- **Pin to wall** saves up to 12 camera IDs in your browser. Hide the wall to stop requesting its feeds. **Patrol** cycles through the current results every eight seconds. **Esc** stops patrol and closes the viewer.
-- **Open publisher** opens the agency’s own map or player. Some publishers restrict third-party playback or periodically change stream addresses. WYDOT views without coordinates are available in the searchable list.
-- The original NYC camera route and saved NYC pin IDs are supported. Choose **New York** to filter by borough.
+## Plan and review a drive
 
-## Refresh camera directories
+1. Open **Routes**. Enter two cities with states, street addresses, or latitude and longitude pairs. Try **Columbus, OH** and **Cincinnati, OH**. City centers come from the bundled U.S. Census place directory. Address searches use OpenStreetMap Nominatim when needed. Choose among ambiguous matches before calculating the route.
+2. Choose a corridor width and click **Plan driving route**. OSRM calculates the driving path and a travel-time estimate using OpenStreetMap roads. Each camera with known coordinates inside the selected distance appears in road-mile order. The offset shows how far it lies from the route. Parallel roads, cross streets and opposite directions can appear. The drive estimate excludes live congestion.
+3. Select a camera to open its viewer. Use **Previous**, **Next**, or **Play sequence** to review the route. Automatic stepping advances every 15 seconds. **Fit route** returns to the full trip.
+4. Open **Route conditions** for NWS alerts at up to seven sampled locations and work-zone reports near the route. Toggle their map layers separately. Work-zone coverage includes Arizona, Indiana, Iowa, Kentucky, Maryland, Minnesota, Missouri, Ohio and Wisconsin. Roadwork follows published point or line-vertex locations and can include planned projects. Check the agency details and dates for each report. Weather between sampled points may differ. [NWS API](https://www.weather.gov/documentation/services-web-api) · [U.S. DOT work-zone registry](https://datahub.transportation.gov/d/69qe-yiui)
+5. Add observations under **Route notes**. **Save route** keeps the endpoints, corridor width and notes in this browser. Opening a saved route requests the current directory and conditions. **Export GeoJSON** downloads the route, camera sequence, notes and any loaded condition layers, including their check times.
 
-The included catalog works on first launch. To fetch new directory listings, stop the app and run the following commands in the same folder.
+## Cameras, inventory and updates
 
-```sh
-python3 NYC_CamGrid.py --update
-python3 NYC_CamGrid.py
-```
+- **Cameras** supports state, borough, road and feed-type filters. **Find a working feed** attempts up to eight distinct sites within the current results, checking actual playback or a decoded image. In video-only mode it looks for moving video. **Pin to wall** displays up to 12 views. **Patrol** cycles through the directory results.
+- Video playback retries temporary failures and can switch to the same camera's published snapshot. The viewer identifies fallback images and unchanged snapshots. Capture times depend on what the publisher puts in the image. Ohio's public OHGO camera directory and Alaska's public 511 camera directory supply snapshots.
+- **Sources → DeFlock inventory** shows aggregate counts of mapped license plate readers. Nationwide, CamGrid tries DeFlock's published count. The fallback and state inventories use OpenStreetMap ALPR-tagged nodes from Geofabrik Taginfo. The displayed source and dataset date identify what was retrieved. Public inventory data does not establish operational status. [DeFlock](https://deflock.me/) · [Geofabrik Taginfo](https://taginfo.geofabrik.de/) · [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)
+- Open feeds refresh automatically. Ohio snapshots poll every five seconds and Alaska snapshots every 30 seconds. Route conditions are checked every five minutes while the route tab is in view. Agency work-zone responses are cached for 15 minutes. The inventory is checked hourly while its tab is in view. Publishers update on their own schedules.
+- The server checks catalog directories on startup when due, then daily after a successful update. Partial refreshes retry after three hours. Each successful source replaces an individual cache file atomically. Curated regional supplements ship with the release. Failed sources retain their previous directory. Open viewers check for directory changes every minute. The cache lives in the ignored `.camgrid-cache/` directory. A stopped server resumes its checks on the next launch.
 
-On Windows use `py` in place of `python3`. Refresh checks the national traffic catalog and the listed agency directories in `providers.py`, including OHGO and both MoDOT catalogs. Each successful refresh replaces its own local file. If a source fails, the previous file stays available and the command reports the source. Regional supplements listed in the coverage notes ship with the release. Refreshing a directory does not download all its camera images.
+## Update the existing GitHub fork
 
-## Update your GitHub fork
-
-### Apply the accompanying patch
-
-Save **CamGrid-US-update.patch** in the directory containing your fork’s checkout. The following commands assume you are inside a clean checkout of your fork’s default branch. Run `git remote -v` to confirm that `origin` points to your fork, then run each line in order.
+The accompanying **CamGrid-road-operations.patch** applies to the nationwide update merged into `poweredbydishonor/NYC-CamGrid` at commit `1e251e5`. Upload the patch beside `NYC_CamGrid.py` in your Codespace's Explorer. Start from your fork's clean main branch and run these commands.
 
 ```sh
+git switch main
 git pull --ff-only
-git switch -c us-camera-update
-git apply --check ../CamGrid-US-update.patch
-git apply --index ../CamGrid-US-update.patch
-git diff --cached --stat
-git commit -m "Add nationwide public traffic cameras and a security policy"
-git push -u origin us-camera-update
+git switch -c road-operations
+git apply --check CamGrid-road-operations.patch && git apply --index CamGrid-road-operations.patch
+python3 -m unittest discover -s tests
+python3 NYC_CamGrid.py --no-browser
 ```
 
-If the check fails, stop before applying the patch. Compare the extracted ZIP with your fork’s versions of the named files and merge your local edits. On GitHub, open a pull request with **your fork** as the base repository, its default branch as the base branch, and **us-camera-update** as the compare branch. Review the changes and merge. The patch was prepared against the uploaded NYC-CamGrid archive.
+After testing the app, press **Ctrl+C**. Commit the staged changes and push them to your fork.
 
-### Use the GitHub website
+```sh
+git commit -m "Add route planning, public road conditions and camera playback updates"
+git push -u origin road-operations
+```
 
-Open your fork and create a branch named **us-camera-update** from its default branch. Select **Add file → Upload files**. Extract the ZIP locally, open the **US-CamGrid** folder, and drag its **contents**, including the directories, into the upload area. The files `NYC_CamGrid.py` and `SECURITY.md` should appear at the repository root. Review replacements if your fork has custom edits. Commit to the new branch, open a pull request against your fork’s default branch, and merge it.
+On GitHub, select **Compare & pull request**. Set the base to **your fork's main** and the compare branch to **road-operations**. Review the changes and merge. If the patch check reports a conflict with your own edits, the full ZIP contains the complete files for comparison.
 
-## Credits and security
+## Sources and credits
 
-Original NYC CamGrid © Alex Popov, MIT license. Camera directory data includes the MIT-licensed StormScope and OpenTrafficCamMap catalogs and public agency listings. Map outlines use U.S. Census Bureau cartographic boundaries. NYC borough assignments use NYC Open Data. Live media belongs to its publishers. Map tiles are credited in the viewer. Dependency and catalog license notices are in `licenses/`. [Security policy](SECURITY.md)
+CamGrid's linked map, layers and detail panels take design cues from Palantir's public descriptions of Map and Workshop. The application runs independently. [Foundry Map](https://www.palantir.com/docs/foundry/map/overview/) · [Foundry Workshop](https://www.palantir.com/docs/foundry/workshop/overview/)
+
+City lookup uses the U.S. Census Bureau's 2024 Gazetteer places. Routing and map data have external publishers and require internet access. [U.S. Census Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) · [OSRM](https://project-osrm.org/) · [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
+Original NYC CamGrid © Alex Popov, MIT license. Traffic media belongs to its publishers. Regional and national data notices and frontend library licenses are included in `licenses/`. [Security policy](SECURITY.md)

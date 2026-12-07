@@ -1,63 +1,70 @@
-# Coverage and sources
+# Coverage and playback
 
-The bundled index contains 40,242 public traffic-camera views. The totals below use camera location when coordinates are available. A site can publish multiple directions. Matching MoDOT and Kansas City Scout video and snapshot formats are combined when their device IDs agree.
+The bundled directory contains 41,641 traffic-camera views across all 50 states, Washington, D.C., and Puerto Rico. Publishers list 12,396 video streams and 29,245 snapshot feeds. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
 
-An image or HLS playlist was requested through the local viewer for a sample in each jurisdiction on December 7, 2026. A successful media response verifies the sampled endpoint at the time of the check. The other entries may be offline, stale, or return publisher maintenance images. Missouri video and Missouri and Ohio snapshots were also tested in a browser.
+On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chromium. Within a 20-second sample window, 19 played video, 30 displayed a decoded image, and 3 returned no frame. Video required an advancing playhead and decoded frames. An image result can include a fallback snapshot, a cached image, or a publisher notice. Camera health varies over time.
 
-| Jurisdiction | Listed views | Sample media check |
-| --- | ---: | --- |
-| [Alabama](https://algotraffic.com/) | 623 | HLS playlist received |
-| [Alaska](https://511.alaska.gov/) | 223 | Image received |
-| [Arizona](https://az511.gov/) | 743 | Image received |
-| [Arkansas](https://www.idrivearkansas.com/) | 24 | HLS playlist received |
-| [California](https://quickmap.dot.ca.gov/) | 3,074 | HLS playlist received |
-| [Colorado](https://www.cotrip.org/) | 1,010 | Image received |
-| [Connecticut](https://www.ctroads.org/map) | 347 | Image received |
-| [Delaware](https://tmc.deldot.gov/datamap/) | 320 | HLS playlist received |
-| [District of Columbia](https://www.trafficview.org/live_traffic/) | 133 | Publisher unavailable |
-| [Florida](https://fl511.com/) | 4,884 | Image received |
-| [Georgia](https://511ga.org/) | 840 | Image received |
-| [Hawaii](https://goakamai.org/cameras/) | 467 | Image received |
-| [Idaho](https://511.idaho.gov/) | 437 | Image received |
-| [Illinois](https://idot.illinois.gov/travel-and-maps.html) | 325 | Image received |
-| [Indiana](https://511in.org/) | 566 | Image received |
-| [Iowa](https://iowadot.gov/travel-tools/iowa-511/511-data-feeds) | 1,112 | Image received |
-| [Kansas](https://www.kandrive.gov/) | 409 | Image received |
-| [Kentucky](https://goky.ky.gov/) | 246 | Image received |
-| [Louisiana](https://www.511la.org/) | 330 | Image received |
-| [Maine](https://www.newengland511.org/region/Maine) | 144 | Image received |
-| [Maryland](https://chart.maryland.gov/DataFeeds/GetDataFeeds) | 511 | HLS playlist received |
-| [Massachusetts](https://www.mass511.com/) | 313 | Image received |
-| [Michigan](https://mdotjboss.state.mi.us/MiDrive/map) | 766 | Image received |
-| [Minnesota](https://511mn.org/) | 1,681 | Image received |
-| [Mississippi](https://www.mdottraffic.com/default.aspx?fullsite=1) | 154 | Image received |
-| [Missouri](https://traveler.modot.org/map/) | 494 | Snapshot displayed and video played |
-| [Montana](https://www.511mt.net/) | 23 | Image received |
-| [Nebraska](https://www.511.nebraska.gov/) | 344 | Image received |
-| [Nevada](https://www.nvroads.com/) | 657 | Image received |
-| [New Hampshire](https://www.newengland511.org/) | 172 | Image received |
-| [New Jersey](https://www.njta.gov/travel-resources/camera-list/) | 129 | HLS playlist received |
-| [New Mexico](https://nmroads.com/) | 174 | Image received |
-| [New York](https://511ny.org/) | 2,900 | HLS playlist received |
-| [North Carolina](https://drivenc.gov/) | 1,107 | Image received |
-| [North Dakota](https://travel.dot.nd.gov/) | 192 | Image received |
-| [Ohio](https://www.ohgo.com/) | 1,172 | Snapshot displayed |
-| [Oklahoma](https://oktraffic.org/) | 898 | HLS playlist received |
-| [Oregon](https://www.tripcheck.com/) | 1,146 | Image received |
-| [Pennsylvania](https://www.511pa.com/) | 1,501 | Image received |
-| [Puerto Rico](https://its.act.pr.gov/) | 19 | Image received |
-| [Rhode Island](https://www.dot.ri.gov/travel/) | 139 | Image received |
-| [South Carolina](https://www.511sc.org/) | 729 | HLS playlist received |
-| [South Dakota](https://www.sd511.org/) | 186 | Image received |
-| [Tennessee](https://smartway.tn.gov/) | 623 | HLS playlist received |
-| [Texas](https://drivetexas.org/) | 1,487 | Image received |
-| [Utah](https://udottraffic.utah.gov/) | 2,054 | Image received |
-| [Vermont](https://www.newengland511.org/region/Vermont) | 89 | Image received |
-| [Virginia](https://511.vdot.virginia.gov/) | 1,671 | Image received |
-| [Washington](https://wsdot.com/travel/real-time/traffic-map) | 1,298 | Image received |
-| [West Virginia](https://www.wv511.org/) | 127 | HLS playlist received |
-| [Wisconsin](https://511wi.gov/) | 454 | Image received |
-| [Wyoming](https://www.wyoroad.info/pls/Browse/WRR.Cameras) | 775 | Image received |
+| Jurisdiction | Listed views | Browser sample | Sampled camera |
+| --- | ---: | --- | --- |
+| [Alabama](https://algotraffic.com/) | 623 | Snapshot displayed | I-65 · past US-31 (Alabaster) · Alabaster |
+| [Alaska](https://511.alaska.gov/) | 658 | Snapshot displayed | Parks Highway MP 53.2 / Hawk Lane (CCS # 9992) (#8) · Parks Highway @ Hawk Lane MP 53.2 -4 |
+| [Arizona](https://az511.gov/) | 678 | Snapshot displayed | SR-202 @E of 32nd St |
+| [Arkansas](https://www.idrivearkansas.com/) | 24 | Video played | I-55 North End of MS bridge 1.0 |
+| [California](https://quickmap.dot.ca.gov/) | 3,410 | Snapshot displayed | (C128) SR-67 : Just North Of SR-52 |
+| [Colorado](https://www.cotrip.org/) | 1,010 | Snapshot displayed | I-25 MP 191.40 NB : 0.7 miles S of Ridgegate Pkwy |
+| [Connecticut](https://www.ctroads.org/map) | 347 | Snapshot displayed | CAM 35 Westport I-95 NB Exit 18 - Sherwood Is. Connector |
+| [Delaware](https://tmc.deldot.gov/datamap/) | 320 | Video played | CONCORD AVE @ BAYNARD BLVD |
+| [District of Columbia](https://www.trafficview.org/live_traffic/) | 133 | No frame during sample | 14th St and Pennsylvania Ave NW |
+| [Florida](https://fl511.com/) | 5,092 | Snapshot displayed | SR-429 @ MM 49.2 SB |
+| [Georgia](https://511ga.org/) | 840 | Video played | NB GA Bridge |
+| [Hawaii](https://goakamai.org/cameras/) | 467 | No frame during sample | King and University |
+| [Idaho](https://511.idaho.gov/) | 708 | Snapshot displayed | D2 US-95 0.3 Jackson Third 2-13 |
+| [Illinois](https://idot.illinois.gov/travel-and-maps.html) | 325 | Video played | D6 - IA 136 @ MM 0 (Mississippi River - IL) |
+| [Indiana](https://511in.org/) | 566 | Snapshot displayed | I-74: 1-074-068-3-2 REAGAN PKWY |
+| [Iowa](https://iowadot.gov/travel-tools/iowa-511/511-data-feeds) | 1,210 | Video played | DM - IA 141 @ MM 149 (IA 415) |
+| [Kansas](https://www.kandrive.gov/) | 409 | Snapshot displayed | I-35 SB At 95th St |
+| [Kentucky](https://goky.ky.gov/) | 246 | Snapshot displayed | I-275 at Mineola Pike · West |
+| [Louisiana](https://www.511la.org/) | 491 | Video played | LA 659 at LA 3087 |
+| [Maine](https://www.newengland511.org/region/Maine) | 144 | Snapshot displayed | I-95 Mile 138 NB (Clinton) |
+| [Maryland](https://chart.maryland.gov/DataFeeds/GetDataFeeds) | 511 | Video played | I-83 AT EX 24 BELFAST RD |
+| [Massachusetts](https://www.mass511.com/) | 313 | Snapshot displayed | I-95-SB-Burlington-Exit 32 Rt 3 · SOUTH |
+| [Michigan](https://mdotjboss.state.mi.us/MiDrive/map) | 766 | Snapshot displayed | US-131  @ Hall St |
+| [Minnesota](https://511mn.org/) | 1,860 | Video played | T.H.100 NB @ France Ave |
+| [Mississippi](https://www.mdottraffic.com/default.aspx?fullsite=1) | 154 | Snapshot displayed | US 45 at US 278 |
+| [Missouri](https://traveler.modot.org/map/) | 494 | Snapshot displayed | I-70 WB Past Van Brunt Blvd |
+| [Montana](https://www.511mt.net/) | 23 | Snapshot displayed | Hwy 3 Monarch Canada |
+| [Nebraska](https://www.511.nebraska.gov/) | 344 | Video played | CB - I-680 @ MM 0 (31st St - NE) |
+| [Nevada](https://www.nvroads.com/) | 662 | Video played | US395 @ Golden Valley Rd |
+| [New Hampshire](https://www.newengland511.org/) | 172 | Snapshot displayed | ST N MM 8.2 |
+| [New Jersey](https://www.njta.gov/travel-resources/camera-list/) | 129 | Video played | New Jersey Turnpike MM 83.3 NORTH NJ 18 (East Brunswick Twp) |
+| [New Mexico](https://nmroads.com/) | 174 | Snapshot displayed | I-25 NB @ Old Pecos Trail |
+| [New York](https://511ny.org/) | 2,900 | Video played | I-90 MP 425.41 EB West of Interchange 52A (William St) |
+| [North Carolina](https://drivenc.gov/) | 990 | Video played | I-77 S @ MM 91(State Line) |
+| [North Dakota](https://travel.dot.nd.gov/) | 192 | Snapshot displayed | Keene Roundabout - West (ND 23 MP 28.39) - NDDOT |
+| [Ohio](https://www.ohgo.com/) | 1,172 | Snapshot displayed | (City of Columbus) High St at Williams Rd |
+| [Oklahoma](https://oktraffic.org/) | 898 | No frame during sample | I-35 & NE 4th PTZ |
+| [Oregon](https://www.tripcheck.com/) | 1,146 | Snapshot displayed | Clackamas Co - Stafford Rd at Ek Rd |
+| [Pennsylvania](https://www.511pa.com/) | 1,301 | Snapshot displayed | On ramp to I-81 S @ Exit 230 |
+| [Puerto Rico](https://its.act.pr.gov/) | 19 | Snapshot displayed | PR-26 Elevados (26-4.4_06 EB-IPV) |
+| [Rhode Island](https://www.dot.ri.gov/travel/) | 139 | Snapshot displayed | 95_40.6_N_CAM - Lonsdale Ave |
+| [South Carolina](https://www.511sc.org/) | 729 | Video played | I-95 S @ MM 132.4 |
+| [South Dakota](https://www.sd511.org/) | 186 | Snapshot displayed | Junction SD-79 & SD-40 Hermosa looking north |
+| [Tennessee](https://smartway.tn.gov/) | 623 | Video played | I-40WB Past Fairview-Kingston Springs Rd (R3-250) |
+| [Texas](https://drivetexas.org/) | 1,487 | Video played | I-40 & Texas Line E |
+| [Utah](https://udottraffic.utah.gov/) | 2,094 | Snapshot displayed | Dixie Dr @ 600 W, STG |
+| [Vermont](https://www.newengland511.org/region/Vermont) | 89 | Snapshot displayed | Alburgh CCTV West |
+| [Virginia](https://511.vdot.virginia.gov/) | 1,671 | Video played | US 301 HWN BRIDGE M.M. 141.5 |
+| [Washington](https://wsdot.com/travel/real-time/traffic-map) | 1,298 | Snapshot displayed | SR 522 at MP 8.1: 83rd Pl NE |
+| [West Virginia](https://www.wv511.org/) | 127 | Video played | I-64 @ 53 Dunbar |
+| [Wisconsin](https://511wi.gov/) | 502 | Video played | WIS 113 at Merrimac Ferry South Shore |
+| [Wyoming](https://www.wyoroad.info/pls/Browse/WRR.Cameras) | 775 | Snapshot displayed | WYO 28 Limestone Mountain - Road Surface on WY28 |
+
+## Reported playback failures
+
+- **Nevada Camera 6405.** Nevada's public directory identifies this location as SR318 Sunnyside NY MM22. The old numeric name remains searchable. The current same-site video played at 240 pixels wide and has a publisher snapshot fallback.
+- **Hwy 99 at Riego NB, California.** Chromium played the Caltrans video at 853 pixels wide. Some segment requests initially returned HTTP 404. Caltrans publishes a matching still for this camera.
+- **Alaska.** The directory uses current 511 image IDs for individual views. Goldstream Road / Old Steese Highway view 390 displayed a 1,000-pixel-wide image. The viewer recognizes the known 511 offline slate. Alaska 511 supplies snapshots in this directory.
+- **Missouri and Ohio.** Missouri 141 at Astra Way played video. Ohio's Lightner Road camera delivered distinct snapshots on successive polls. OHGO documents an approximately five-second image update interval. [OHGO camera documentation](https://publicapi.ohgo.com/docs/v1/cameras)
 
 ## Where the catalog comes from
 
@@ -68,3 +75,5 @@ An image or HLS playlist was requested through the local viewer for a sample in 
 - Arkansas entries include public cameras in the Memphis border region. The state selector also links to IDrive Arkansas, courtesy of the Arkansas Department of Transportation. Its acceptable-use policy restricts redistribution of the statewide system. [IDrive Arkansas policy](https://site.idrivearkansas.com/index.php/policies/acceptable-use)
 - OKTraffic covers Oklahoma. The official directory supplied working streams after older listings stopped responding. D.C. sample snapshots timed out. Both areas have publisher links in the app. Other territory-wide traffic networks were not verified for this release. [OKTraffic](https://oktraffic.org/) · [TrafficView](https://www.trafficview.org/live_traffic/)
 - Geographic assignments for the bundled data and the offline state outlines use U.S. Census cartographic boundaries. Borough assignments use NYC Open Data. [Census boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) · [NYC boroughs](https://data.cityofnewyork.us/resource/gthc-hcne.geojson)
+
+- Public 511 camera directories provide updated site and image identifiers for Alaska, Arizona, Connecticut, Florida, Idaho, Louisiana, Nevada, North Carolina, Pennsylvania, Utah and Wisconsin. The viewer uses videos the directory marks available for public playback. Caltrans district directories, Iowa 511 and Minnesota 511 also publish alternate formats. Six Delaware ferry views use the public media entries referenced by the publisher's player. [Alaska 511](https://511.alaska.gov/list/cameras) · [Nevada 511](https://www.nvroads.com/list/cameras) · [Caltrans district files](https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm)

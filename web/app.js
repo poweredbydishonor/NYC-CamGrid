@@ -15,6 +15,7 @@ const dots = L.layerGroup().addTo(map);
 const boundsByState = new Map();
 const byId = new Map();
 let cameras = [], regions = {}, filtered = [], page = 0, region = '', group = null;
+let workspaceTab='camera', routeCameras=null;
 let stillMode = false;
 let current = null, ring = null, stopViewer = null, pins = [], wallOpen = true, wallStops = [], patrol = null;
 const pageSize = 12;
@@ -27,7 +28,8 @@ function renderMap() {
   dots.clearLayers();
   const bounds = map.getBounds().pad(.08), zoom = map.getZoom(), cells = new Map();
   const cellSize = zoom >= 15 ? 10 : zoom >= 11 ? 30 : 54;
-  for (const c of filtered) {
+  const plotted=workspaceTab==='route' && routeCameras ? (el('camLayer').checked?routeCameras:[]) : filtered;
+  for (const c of plotted) {
     if (!coord(c) || !bounds.contains([c.lat,c.lon])) continue;
     const p = map.project([c.lat,c.lon],zoom);
     const key = Math.floor(p.x/cellSize)+','+Math.floor(p.y/cellSize);
@@ -47,6 +49,7 @@ function renderMap() {
         if (zoom<17 && !center.getNorthEast().equals(center.getSouthWest())) {
           map.fitBounds(center,{maxZoom:zoom+3,padding:[35,35]});
         } else {
+          if(workspaceTab==='route' && routeCameras){selectMapGroup(views);return;}
           group=views; page=0; listResults();
           el('controls').hidden=false; el('collapse').setAttribute('aria-expanded','true');
           el('collapse').textContent='−';
@@ -60,10 +63,13 @@ function listResults() {
   const rows=group || filtered;
   const start=page*pageSize;
   el('summary').textContent=count(rows.length)+' listed '+(rows.length===1?'view':'views')+(group?' at this location':region?' in '+region:' nationwide');
+  el('find').disabled=!rows.some(c=>c.kind!=='link');
   const list=el('list'); list.replaceChildren();
   for (const c of rows.slice(start,start+pageSize)) {
     const b=textNode('button',c.name);
-    b.appendChild(textNode('small',c.state+' · '+label(c)));
+    const checked=recent.get(c.id);
+    const last=checked && Date.now()-checked.time<120000 ? ({failed:' · unavailable on last try',image:' · snapshot received',hls:' · played here'})[checked.kind] : '';
+    b.appendChild(textNode('small',c.state+' · '+label(c)+(last||'')));
     b.onclick=()=>openCamera(c,true); list.appendChild(b);
   }
   if (!rows.length) list.appendChild(textNode('p','No matching cameras.'));
@@ -71,8 +77,10 @@ function listResults() {
   el('page').textContent=rows.length?count(start+1)+'–'+count(Math.min(start+pageSize,rows.length)):'';
 }
 function filter() {
+  stopFinding();
+  const kind=el('kind').value;
   const term=el('query').value.trim().toLowerCase(), area=el('borough').value;
-  filtered=cameras.filter(c=>(!region||c.state===region) && (!area||c.area===area) && (!term||c.search.includes(term)));
+  filtered=cameras.filter(c=>(!kind||c.kind===kind) && (!region||c.state===region) && (!area||c.area===area) && (!term||c.search.includes(term)));
   group=null; page=0; listResults(); renderMap();
 }
 function chooseRegion(value) {
@@ -82,7 +90,7 @@ function chooseRegion(value) {
   const a=el('regionLink'); a.hidden=!value;
   if (value) {a.href=regions[value][1]; a.textContent='Open '+value+' agency map ↗';}
   const note=el('coverageNote');
-  const notes={Arkansas:'Additional statewide cameras are on IDrive Arkansas, courtesy of the Arkansas Department of Transportation.',
+  const notes={Alaska:'Alaska 511 publishes individual road snapshots. Choose a view or find a working feed.',Ohio:'OHGO publishes road snapshots and updates them about every five seconds.',Arkansas:'Additional statewide cameras are on IDrive Arkansas, courtesy of the Arkansas Department of Transportation.',
     Wyoming:'WYDOT views without published coordinates appear in the camera list.',
     'District of Columbia':'TrafficView snapshots timed out during testing.'};
   note.textContent=notes[value]||''; note.hidden=!note.textContent;
@@ -93,86 +101,213 @@ function chooseRegion(value) {
 }
 el('region').onchange=e=>chooseRegion(e.target.value);
 document.querySelectorAll('[data-region]').forEach(b=>b.onclick=()=>chooseRegion(b.dataset.region));
-el('query').oninput=filter; el('borough').onchange=filter;
+el('kind').onchange=filter;el('query').oninput=filter; el('borough').onchange=filter;
 el('query').onkeydown=e=>{if(e.key==='Enter') el('list').querySelector('button')?.click();};
 el('prev').onclick=()=>{page--;listResults();}; el('next').onclick=()=>{page++;listResults();};
 el('collapse').onclick=()=>{const show=el('controls').hidden;el('controls').hidden=!show;el('collapse').textContent=show?'−':'+';el('collapse').setAttribute('aria-expanded',String(show));};
 
-function media(box,c,stillOnly=false) {
-  box.replaceChildren(); const status=textNode('span','Connecting…'); status.className='signal';box.appendChild(status);
-  let stopped=false, timer=null, hls=null, video=null, controller=null, objectURL=null, image=null;
-  function stopVideo(){
-    if(hls){hls.destroy();hls=null;}
-    if(video){video.onplaying=null;video.onerror=null;video.pause();video.removeAttribute('src');video.load();video.remove();video=null;}
+const recent = new Map();
+let cancelFind = null;
+
+function media(box,c,stillOnly=false,onResult=()=>{}) {
+  box.replaceChildren();
+  const status=textNode('span','Connecting…');
+  status.className='signal';
+  box.append(status);
+  let stopped=false, poll, watchdog, hls, video, request, objectURL, image;
+  function report(kind) {
+    if(stopped) return;
+    recent.set(c.id,{kind,time:Date.now()});
+    onResult(kind);
   }
-  function snapshots(){
+  function stopVideo() {
+    clearInterval(watchdog);
+    if(!video) return;
+    const old=video;
+    video=null;
+    old.onerror=old.ontimeupdate=old.onpause=old.onplay=null;
+    if(hls){hls.destroy();hls=null;}
+    old.pause();old.removeAttribute('src');old.load();old.remove();
+  }
+  function snapshots(reason='') {
+    stopVideo();
     if(stopped || image) return;
-    stopVideo(); image=document.createElement('img');image.alt=c.name;box.prepend(image);
-    let last='';
-    async function next(){
-      controller=new AbortController();
+    image=new Image();image.alt=c.name;
+    const prefix=reason?'Video unavailable · ':'';
+    status.textContent=prefix+'Fetching snapshot…';
+    let digest='',changedAt='';
+    async function next() {
+      request=new AbortController();
       try {
-        const r=await fetch('/img/'+c.id,{signal:controller.signal});
-        if (!r.ok) throw Error();
-        const blob=await r.blob();
+        const response=await fetch('/img/'+c.id,{signal:request.signal,cache:'no-store'});
+        if(!response.ok) {
+          const message=await response.text();
+          throw Error(message.length<90 && !message.includes('<') ? message : 'Snapshot request failed');
+        }
+        const nextDigest=response.headers.get('X-Frame-Digest');
+        if(!nextDigest || nextDigest!==digest) {
+          const url=URL.createObjectURL(await response.blob());
+          const probe=new Image();probe.alt=c.name;probe.src=url;
+          try {await probe.decode();} catch(error){URL.revokeObjectURL(url);throw Error('Browser could not decode snapshot');}
+          if(stopped){URL.revokeObjectURL(url);return;}
+          image.remove();image=probe;box.prepend(image);
+          if(objectURL) URL.revokeObjectURL(objectURL);
+          objectURL=url;digest=nextDigest;changedAt=new Date().toLocaleString();
+          status.textContent=prefix+'Snapshot received '+changedAt;
+        } else {
+          status.textContent=prefix+'Checked '+new Date().toLocaleTimeString()+' · unchanged since '+changedAt;
+        }
+        report('image');
+      } catch(error) {
         if(stopped) return;
-        const url=URL.createObjectURL(blob);
-        const probe=new Image();probe.src=url;
-        try{await probe.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
-        if(stopped){URL.revokeObjectURL(url);return;}
-        if(objectURL)URL.revokeObjectURL(objectURL);objectURL=url;image.src=url;
-        last=new Date().toLocaleTimeString();status.textContent='Snapshot received '+last;
-      } catch(e){if(!stopped)status.textContent=last?'Update failed · last received '+last:'Snapshot unavailable';}
-      finally{if(!stopped)timer=setTimeout(next,c.agency==='New York'&&c.area?5000:15000);}
+        status.textContent=error.message+(changedAt?' · showing snapshot from '+changedAt:'');
+        report('failed');
+      } finally {
+        if(!stopped) poll=setTimeout(next,c.agency==='Ohio'||(c.area&&c.agency==='New York')?5000:c.agency==='Alaska'?30000:15000);
+      }
     }
     next();
   }
-  if(c.kind==='image' || stillOnly) snapshots();
-  else if(c.kind==='link'){
-    const link=textNode('a','Open publisher player ↗');link.href=c.publisher;link.target='_blank';link.rel='noopener noreferrer';box.prepend(link);status.textContent='Publisher player';
-  } else {
-    video=document.createElement('video');video.muted=true;video.autoplay=true;video.playsInline=true;video.controls=true;box.prepend(video);
-    function failed(){
-      if(stopped)return;
+  function playVideo(native) {
+    stopVideo();
+    if(stopped) return;
+    const v=document.createElement('video');
+    video=v;v.muted=true;v.autoplay=true;v.playsInline=true;v.controls=true;box.prepend(v);
+    let lastTime=null,lastMove=performance.now(),started=false,pausedByUser=false;
+    function failed(message,tryNative=false) {
+      if(stopped || video!==v) return;
+      if(tryNative && !native && v.canPlayType('application/vnd.apple.mpegurl')){
+        status.textContent='Trying browser player…';playVideo(true);return;
+      }
       stopVideo();
-      if(c.hasStill)snapshots();else status.textContent='Video unavailable · see publisher';
+      if(c.hasStill) snapshots(message);
+      else {status.textContent=message;report('failed');}
     }
-    video.onplaying=()=>{status.textContent='Playing';};
-    video.onerror=failed;
+    v.ontimeupdate=()=>{
+      if(stopped||video!==v||!v.videoWidth||v.paused||v.seeking) return;
+      if(lastTime!==null && v.currentTime>lastTime){
+        lastMove=performance.now();status.textContent='Playing video';
+        if(!started){started=true;report('hls');}
+      }
+      lastTime=v.currentTime;
+    };
+    v.onpause=()=>{if(started){pausedByUser=true;status.textContent='Paused';}};
+    v.onplay=()=>{pausedByUser=false;lastMove=performance.now();};
+    v.onerror=()=>failed('Browser could not play video',true);
+    function start(){
+      if(stopped || video!==v)return;
+      v.play().catch(error=>{
+        if(video===v && error.name==='NotAllowedError'){
+          pausedByUser=true;status.textContent='Press play to start';
+        }
+      });
+    }
+    watchdog=setInterval(()=>{
+      if(pausedByUser || document.hidden)return;
+      if(performance.now()-lastMove>22000)failed('Video stopped receiving frames');
+      else if(started && performance.now()-lastMove>5000) status.textContent='Waiting for video frames…';
+    },1000);
     const url='/stream/'+c.id;
-    if(video.canPlayType('application/vnd.apple.mpegurl')) video.src=url;
-    else if(window.Hls && Hls.isSupported()){
-      hls=new Hls({enableWorker:false,lowLatencyMode:false,manifestLoadingMaxRetry:1,levelLoadingMaxRetry:1});
-      hls.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)failed();});
-      hls.loadSource(url);hls.attachMedia(video);
-    } else failed();
+    if(native){v.src=url;start();return;}
+    if(!window.Hls || !Hls.isSupported()){
+      if(v.canPlayType('application/vnd.apple.mpegurl')) playVideo(true);
+      else failed('Browser does not support this video format');
+      return;
+    }
+    hls=new Hls({enableWorker:false,lowLatencyMode:false});
+    hls.on(Hls.Events.ERROR,(_,event)=>{
+      if(!event.fatal || video!==v) return;
+      const code=event.response?.code;
+      const message=code===403?'Publisher restricted playback':code===404?'Publisher removed this feed':
+        code===504?'Publisher timed out':code?'Video request failed (HTTP '+code+')':'Browser could not play video';
+      failed(message,!code);
+    });
+    hls.on(Hls.Events.MANIFEST_PARSED,start);
+    hls.loadSource(url);hls.attachMedia(v);
   }
-  return ()=>{stopped=true;clearTimeout(timer);if(controller)controller.abort();stopVideo();if(objectURL)URL.revokeObjectURL(objectURL);box.replaceChildren();};
+  if(c.kind==='image'||stillOnly) snapshots();
+  else if(c.kind==='link'){
+    const link=textNode('a','Open publisher player ↗');
+    link.href=c.publisher;link.target='_blank';link.rel='noopener noreferrer';box.prepend(link);status.textContent='Publisher player';
+  } else playVideo(false);
+  return ()=>{
+    stopped=true;clearTimeout(poll);request?.abort();stopVideo();
+    if(objectURL)URL.revokeObjectURL(objectURL);box.replaceChildren();
+  };
 }
 
-function openCamera(c,zoom=false){
+function stopFinding() {
+  if(cancelFind) cancelFind();
+}
+
+async function findFeed() {
+  if(cancelFind){closeCamera();return;}
+  const videosOnly=el('kind').value==='hls',scope=group||filtered;
+  const pool=scope.filter(c=>c.kind!=='link');
+  if(!pool.length)return;
+  if(patrol)el('patrol').click();
+  const now=Date.now();
+  function rank(c) {
+    const hit=recent.get(c.id);
+    if(!hit || now-hit.time>120000)return 1;
+    if(hit.kind==='failed' || (videosOnly&&hit.kind!=='hls'))return 2;
+    return 0;
+  }
+  const choices=pool.map(c=>({c,rank:rank(c),random:Math.random()}))
+    .sort((a,b)=>a.rank-b.rank||a.random-b.random);
+  const sites=new Set(),sample=[];
+  for(const {c} of choices){
+    const site=coord(c)?[c.lat,c.lon].join(','):c.id;
+    if(sites.has(site))continue;
+    sites.add(site);sample.push(c);
+    if(sample.length===8)break;
+  }
+  const msg=el('findStatus');
+  let cancelled=false,finish;
+  cancelFind=()=>{cancelled=true;finish?.(false);cancelFind=null;el('find').textContent='Find a working feed';msg.textContent='';};
+  el('find').textContent='Stop search';
+  for(const [i,c] of sample.entries()){
+    msg.textContent='Trying '+(i+1)+' of '+sample.length+' · '+c.name;
+    const ok=await new Promise(resolve=>{
+      const timeout=setTimeout(()=>resolve(false),25000);
+      finish=result=>{clearTimeout(timeout);resolve(result);};
+      const complete=finish;
+      openCamera(c,false,kind=>complete(kind==='hls'||(!videosOnly&&kind==='image')));
+    });
+    if(cancelled)return;
+    if(ok){stopFinding();msg.textContent='Opened '+c.name;return;}
+  }
+  stopFinding();
+  msg.textContent='No playable feed found in '+sample.length+' sampled sites. Try again or change your filters.';
+}
+el('find').onclick=findFeed;
+function openCamera(c,zoom=false,onResult){
+  if(!onResult)stopFinding();
+  if(typeof markRouteStop==='function')markRouteStop(c.id);
   if(stopViewer)stopViewer();current=c;stillMode=false;el('viewer').hidden=false;
   el('format').hidden=!c.hasStill;el('format').textContent='Show snapshot';
   el('camName').textContent=c.name;el('mediaLabel').textContent=label(c);
   el('details').textContent=[c.state,c.area,c.agency!==c.state?'Published by '+c.agency:null,coord(c)?c.lat.toFixed(4)+', '+c.lon.toFixed(4):'Coordinates unavailable'].filter(Boolean).join(' · ');
   el('source').href=c.publisher;el('zoom').disabled=!coord(c);
   el('pin').textContent=pins.includes(c.id)?'Pinned ✓':'Pin to wall';
-  stopViewer=media(el('viewMedia'),c);
+  stopViewer=media(el('viewMedia'),c,false,onResult);
   if(ring)ring.remove();ring=null;
   if(coord(c)){
     ring=L.circleMarker([c.lat,c.lon],{radius:10,color:'white',fill:false,weight:2,interactive:false}).addTo(map);
     if(zoom)map.setView([c.lat,c.lon],Math.max(map.getZoom(),14));
   }
 }
-function closeCamera(){if(stopViewer)stopViewer();stopViewer=null;current=null;el('viewer').hidden=true;if(ring)ring.remove();ring=null;}
+function closeCamera(){if(typeof stopTour==='function')stopTour();stopFinding();if(stopViewer)stopViewer();stopViewer=null;current=null;el('viewer').hidden=true;if(ring)ring.remove();ring=null;}
 el('close').onclick=closeCamera;
 el('format').onclick=()=>{
   if(!current?.hasStill)return;
+  stopFinding();
   stillMode=!stillMode;stopViewer();
   stopViewer=media(el('viewMedia'),current,stillMode);
   el('format').textContent=stillMode?'Show video':'Show snapshot';
   el('mediaLabel').textContent=stillMode?'Snapshot':label(current);
 };
+el('retry').onclick=()=>{if(current)openCamera(current);};
 el('zoom').onclick=()=>{if(current&&coord(current))map.setView([current.lat,current.lon],17);};
 function savePins(){try{localStorage.setItem('camgrid.wall',JSON.stringify(pins));}catch{}}
 function renderWall(){
@@ -208,10 +343,15 @@ async function boot(){
     onEachFeature:(f,l)=>boundsByState.set(f.properties.name,l.getBounds())}).addTo(map);
   for(const name of Object.keys(regions).sort())el('region').add(new Option(name,name));
   for(const b of ['Bronx','Brooklyn','Manhattan','Queens','Staten Island'])el('borough').add(new Option(b,b));
-  const collator=new Intl.Collator('en',{numeric:true});
-  cameras.sort((a,b)=>collator.compare(a.name,b.name));
-  for(const c of cameras){c.search=[c.name,c.area,c.state,regions[c.state]?.[0]].filter(Boolean).join(' ').toLowerCase();byId.set(c.id,c);}
+  indexDirectory();
   try{pins=[...new Set(JSON.parse(localStorage.getItem('camgrid.wall')||'[]'))].filter(id=>byId.has(id)).slice(-12);}catch{}
   chooseRegion('');renderWall();
+  document.dispatchEvent(new Event('directoryready'));
+}
+function indexDirectory(){
+  byId.clear();const collator=new Intl.Collator('en',{numeric:true});
+  cameras.sort((a,b)=>collator.compare(a.name,b.name));
+  for(const c of cameras){c.search=[c.name,c.previousName,c.area,c.state,regions[c.state]?.[0]].filter(Boolean).join(' ').toLowerCase();byId.set(c.id,c);}
+
 }
 boot().catch(()=>{el('summary').textContent='Could not load the local camera directory. Refresh the page to retry.';});

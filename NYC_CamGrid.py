@@ -6,12 +6,17 @@ import hashlib
 import hmac
 import http.server
 import json
+import os
 import re
 import secrets
 import threading
 import webbrowser
 from collections import OrderedDict
-from time import monotonic
+from time import monotonic, time
+from pathlib import Path
+from routes import RoutePlanner, InputError, PointIndex
+import conditions
+from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -22,6 +27,7 @@ PORT = 8777
 ASSETS = {
     '/': ('web/index.html', 'text/html; charset=utf-8'),
     '/index.html': ('web/index.html', 'text/html; charset=utf-8'),
+    '/workspace.js': ('web/workspace.js','text/javascript'),
     '/app.js': ('web/app.js', 'text/javascript'),
     '/style.css': ('web/style.css', 'text/css'),
     '/vendor/leaflet.js': ('web/vendor/leaflet.js','text/javascript'),
@@ -40,6 +46,8 @@ def hosts_for(cam):
     hosts = {urlsplit(cam['url']).hostname, urlsplit(cam.get('still','')).hostname}
     if hosts.intersection({'nyctmc.org','webcams.nyctmc.org'}):
         hosts.update(('nyctmc.org','webcams.nyctmc.org'))
+    if 'nvroads.com' in hosts:
+        hosts.add('www.nvroads.com')
     if 'drivenc.gov' in hosts:
         hosts.add('www.drivenc.gov')
     return hosts
@@ -57,7 +65,7 @@ def media_fetch(url, cam, range_header=None):
     hosts = hosts_for(cam)
     if not clean_url(url) or urlsplit(url).hostname not in hosts:
         raise ValueError('unsupported media origin')
-    headers = {'User-Agent': UA}
+    headers = {'User-Agent': UA, 'Cache-Control': 'no-cache'}
     if range_header and re.fullmatch(r'bytes=\d+-\d*', range_header):
         headers['Range'] = range_header
     with build_opener(MediaRedirect(hosts)).open(Request(url,headers=headers),timeout=9) as r:
@@ -98,24 +106,107 @@ def image_type(body):
     if body.startswith(b'RIFF') and body[8:12]==b'WEBP': return 'image/webp'
     raise ValueError('publisher did not return an image')
 
+# Alaska 511 serves this identical PNG with HTTP 200 when a camera is offline.
+OFFLINE_IMAGES = {'e608c39b77e5480ce13682b571638e4246ff519dd6c79402c393db5e273aab19'}
+
+def frame_info(body):
+    mime = image_type(body)
+    digest = hashlib.sha256(body).hexdigest()
+    if digest in OFFLINE_IMAGES:
+        raise ValueError('Publisher reports this camera is offline')
+    return mime, digest
+
+def segment_type(body, url):
+    path = urlsplit(url).path.lower()
+    if body.startswith(b'G') and len(body) > 188 and body[188:189]==b'G':
+        return 'video/mp2t'
+    if body[4:8] in (b'ftyp',b'styp',b'moof',b'mdat') or path.endswith(('.m4s','.mp4')):
+        return 'video/mp4'
+    if body.startswith(b'WEBVTT'):
+        return 'text/vtt'
+    return 'application/octet-stream'
+
+def viewer_hosts(port):
+    hosts = {f'127.0.0.1:{port}',f'localhost:{port}'}
+    name = os.environ.get('CODESPACE_NAME','')
+    domain = os.environ.get('GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN','')
+    if (os.environ.get('CODESPACES')=='true' and re.fullmatch(r'[a-z0-9-]+',name)
+            and re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+)+',domain)):
+        forwarded = f'{name}-{port}.{domain}'
+        hosts.update((forwarded,forwarded+':443'))
+    return hosts
+
+def publisher_error(exc):
+    if isinstance(exc,HTTPError):
+        if exc.code in (401,403): return 403, 'Publisher restricted playback'
+        if exc.code in (404,410): return 404, 'Publisher removed this feed'
+        if exc.code==429: return 429, 'Publisher is limiting requests'
+        return 502, f'Publisher returned HTTP {exc.code}'
+    if isinstance(exc,TimeoutError) or isinstance(getattr(exc,'reason',None),TimeoutError):
+        return 504, 'Publisher timed out'
+    if isinstance(exc,ValueError):
+        if str(exc)=='Publisher reports this camera is offline': return 503, str(exc)
+        return 502, 'Publisher returned unsupported media'
+    return 502, 'Could not reach publisher'
+
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     def __init__(self, address):
         super().__init__(address, Handler)
-        self.cameras = read_catalog()
-        public = []
-        for c in self.cameras.values():
-            row = {k:v for k,v in c.items() if k not in ('url','still')}
-            row['hasStill'] = bool(c.get('still'))
-            row['publisher'] = REGIONS[c['agency']][1]
-            if c['kind']=='link': row['publisher'] = c['url']
-            public.append(row)
-        self.directory = json.dumps(public,ensure_ascii=False,separators=(',',':')).encode()
-        self.compressed = gzip.compress(self.directory, compresslevel=4, mtime=0)
+        self.viewer_hosts = viewer_hosts(self.server_port)
+        self.cache_path = ROOT/'.camgrid-cache'/'v1'
+        self.refresh_status = {'checked':None,'state':'Bundled directory'}
+        self.shutdown_event = threading.Event()
+        self.route_slots = threading.BoundedSemaphore(4)
+        self.planner = None
+        self.install_catalog(read_catalog(self.cache_path))
         self.slots = threading.BoundedSemaphore(24)
         self.tile_slots = threading.BoundedSemaphore(8)
         self.frames = OrderedDict()
         self.frame_lock = threading.Lock()
+
+    @property
+    def cameras(self):
+        return self.catalog_snapshot[0]
+
+    def install_catalog(self, cameras):
+        public = []
+        for c in cameras.values():
+            row = {k:v for k,v in c.items() if k not in ('url','still')}
+            row['hasStill'] = bool(c.get('still'))
+            row['publisher'] = c.get('publisher') or REGIONS[c['agency']][1]
+            if c['kind']=='link': row['publisher'] = c['url']
+            public.append(row)
+        directory = json.dumps(public,ensure_ascii=False,separators=(',',':')).encode()
+        compressed = gzip.compress(directory, compresslevel=4, mtime=0)
+        self.catalog_snapshot=(cameras,directory,compressed,hashlib.sha256(directory).hexdigest())
+        if self.planner is None:
+            self.planner=RoutePlanner(cameras)
+        else:
+            self.planner.index=PointIndex((c['id'],c['lon'],c['lat']) for c in cameras.values())
+
+    def auto_refresh(self):
+        stamp=self.cache_path/'refresh.json'
+        try:
+            self.refresh_status=json.loads(stamp.read_bytes())
+        except (OSError,ValueError):
+            pass
+        while not self.shutdown_event.is_set():
+            delay=max(0,self.refresh_status.get('next',0)-time())
+            if self.shutdown_event.wait(max(5,min(86400,delay))):return
+            if self.refresh_status.get('next',0)>time():continue
+            self.refresh_status=dict(self.refresh_status,state='Checking directories')
+            try:
+                self.cache_path.mkdir(parents=True,exist_ok=True)
+                failed=update_catalog(self.cache_path)
+                self.install_catalog(read_catalog(self.cache_path))
+                self.refresh_status=dict(checked=conditions.now(),state='Some sources retained' if failed else 'Directories updated',
+                                         next=time()+(3 if failed else 24)*3600)
+                temp=stamp.with_suffix('.tmp')
+                temp.write_text(json.dumps(self.refresh_status))
+                os.replace(temp,stamp)
+            except (OSError,ValueError):
+                self.refresh_status=dict(checked=conditions.now(),state='Directory refresh failed',next=time()+3600)
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -134,18 +225,53 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        host=self.headers.get('Host')
+        if host not in self.server.viewer_hosts:
+            return self.send(403,b'Unknown viewer host','text/plain')
+        origin=self.headers.get('Origin')
+        if origin and origin not in {scheme+h for h in self.server.viewer_hosts for scheme in ('https://','http://')}:
+            return self.send(403,b'Origin mismatch','text/plain')
+        if self.headers.get_content_type()!='application/json':
+            return self.send(415,b'Expected JSON','text/plain')
+        if self.path not in ('/api/route','/api/weather','/api/work','/api/inventory'):
+            return self.send(404,b'Unknown route','text/plain')
+        if not self.server.route_slots.acquire(timeout=3):
+            return self.send(503,b'Planner busy. Try again shortly.','text/plain')
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=4096:raise InputError('Invalid request size.')
+            body=json.loads(self.rfile.read(length))
+            if not isinstance(body,dict):raise InputError('Expected a JSON object.')
+            if self.path=='/api/route':
+                result=self.server.planner.plan(body)
+            elif self.path=='/api/inventory':
+                result=conditions.inventory(body.get('state'))
+            else:
+                route=self.server.planner.lookup(body.get('route'))
+                result=conditions.weather(route) if self.path=='/api/weather' else conditions.roadwork(route)
+            self.send(200,json.dumps(result,separators=(',',':')).encode(),'application/json')
+        except (BrokenPipeError,ConnectionResetError):
+            pass
+        except InputError as err:
+            self.send(400,str(err).encode(),'text/plain')
+        except (KeyError,IndexError,TypeError,ValueError,OSError):
+            self.send(502,b'Service unavailable. Try again shortly.','text/plain')
+        finally:
+            self.server.route_slots.release()
+
     def do_GET(self):
         try:
             return self.route()
         except (BrokenPipeError,ConnectionResetError):
             pass
-        except Exception:
-            try: self.send(502,b'Publisher feed unavailable','text/plain')
+        except (HTTPError,URLError,OSError,ValueError) as exc:
+            status, message = publisher_error(exc)
+            try: self.send(status,message.encode(),'text/plain')
             except (BrokenPipeError,ConnectionResetError): pass
 
     def route(self):
-        port = self.server.server_port
-        if self.headers.get('Host') not in (f'127.0.0.1:{port}',f'localhost:{port}'):
+        if self.headers.get('Host') not in self.server.viewer_hosts:
             return self.send(403,b'Local access only','text/plain')
         path = urlsplit(self.path).path
         tile = re.fullmatch(r'/tiles/(base|labels)/([0-9]{1,2})/([0-9]{1,5})/([0-9]{1,5})', path)
@@ -162,12 +288,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path in ASSETS:
             file,mime = ASSETS[path]
             return self.send(200,(ROOT/file).read_bytes(),mime)
+        if path == '/status':
+            return self.send(200,json.dumps(dict(self.server.refresh_status,version=self.server.catalog_snapshot[3])).encode(),'application/json')
         if path == '/regions':
             return self.send(200,json.dumps(REGIONS).encode(),'application/json')
         if path == '/cams':
+            _,directory,compressed,_=self.server.catalog_snapshot
             if 'gzip' in self.headers.get('Accept-Encoding',''):
-                return self.send(200,self.server.compressed,'application/json',{'Content-Encoding':'gzip'})
-            return self.send(200,self.server.directory,'application/json')
+                return self.send(200,compressed,'application/json',{'Content-Encoding':'gzip'})
+            return self.send(200,directory,'application/json')
         parts = path.strip('/').split('/')
         if len(parts) not in (2,4) or parts[0] not in ('img','stream','part'):
             return self.send(404,b'Not found','text/plain')
@@ -192,16 +321,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with self.server.frame_lock:
                 hit = self.server.frames.get(cid)
             if hit and monotonic()-hit[0]<4:
-                return self.send(200,hit[1],hit[2])
+                return self.send(200,hit[1],hit[2],{'X-Frame-Digest':hit[3]})
         if not self.server.slots.acquire(timeout=2):
             return self.send(503,b'Viewer busy','text/plain')
         try:
             body,base,status,crange = media_fetch(target,cam,self.headers.get('Range') if action=='part' else None)
+            headers = {'Content-Range':crange}
             if action=='img':
-                mime = image_type(body)
+                mime, digest = frame_info(body)
+                headers['X-Frame-Digest'] = digest
                 if len(body)<1_000_000:
                     with self.server.frame_lock:
-                        self.server.frames[cid]=(monotonic(),body,mime)
+                        self.server.frames[cid]=(monotonic(),body,mime,digest)
                         self.server.frames.move_to_end(cid)
                         if len(self.server.frames)>32: self.server.frames.popitem(last=False)
             elif body.startswith(b'#EXTM3U') or action=='stream':
@@ -210,8 +341,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 if body.lstrip().startswith(b'<'):
                     raise ValueError('publisher returned markup')
-                mime = 'application/octet-stream'
-            return self.send(status,body,mime,{'Content-Range':crange})
+                mime = segment_type(body,base)
+            return self.send(status,body,mime,headers)
         finally:
             self.server.slots.release()
 
@@ -226,8 +357,10 @@ def main():
         url=f'http://127.0.0.1:{srv.server_port}'
         print(f'CamGrid US | {len(srv.cameras):,} listed views | {url}',flush=True)
         if not args.no_browser: threading.Timer(0.3,lambda:webbrowser.open(url)).start()
+        threading.Thread(target=srv.auto_refresh,daemon=True).start()
         try: srv.serve_forever()
         except KeyboardInterrupt: pass
+        finally: srv.shutdown_event.set()
     return 0
 
 if __name__=='__main__':
