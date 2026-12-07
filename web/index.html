@@ -54,7 +54,7 @@
 <p>Amtraker supplies Amtrak positions. Metro Transit, COTA, GCRTA, Cincinnati Metro and MBTA publish local services. Position and arrival times come from the named publisher.</p>
 <p>Airline positions © adsb.lol contributors, ODbL 1.0. Listed routes come from adsbdb. <a href="https://www.adsb.lol/docs/open-data/api" target="_blank" rel="noopener">Flight data and license ↗</a></p>
 <h2>DeFlock inventory</h2><label for="invRegion">Reporting area</label><select id="invRegion"><option value="">United States</option></select><div class="inventory"><strong id="invCount">—</strong><span>mapped license plate readers</span></div>
-<p id="invStatus" role="status"></p><p>DeFlock totals include multiple manufacturers. The purple map layer counts OpenStreetMap nodes tagged with the manufacturer Flock Safety. The reporting area also shows how many have an ALPR tag when Geofabrik publishes that combination. Missing counts are marked unpublished.</p><div class="actions"><a href="https://deflock.me/" target="_blank" rel="noopener">DeFlock ↗</a><a href="https://taginfo.geofabrik.de/" target="_blank" rel="noopener">OSM tag statistics ↗</a></div>
+<p id="invStatus" role="status"></p><p>DeFlock totals include multiple manufacturers. The state totals layer counts OpenStreetMap nodes tagged with the manufacturer Flock Safety. The reporting area also shows how many have an ALPR tag when Geofabrik publishes that combination. Missing counts are marked unpublished.</p><div class="actions"><a href="https://deflock.me/" target="_blank" rel="noopener">DeFlock ↗</a><a href="https://taginfo.geofabrik.de/" target="_blank" rel="noopener">OSM tag statistics ↗</a></div>
 </div></div></aside>
 <section id="mapLayers" aria-labelledby="layersTitle" hidden>
 <header><h2 id="layersTitle">Map layers</h2><button id="closeLayers" aria-label="Close map layers">×</button></header>
@@ -72,7 +72,9 @@
 </fieldset>
 <fieldset class="switchGroup"><legend>Reader inventory</legend>
 <label><i class="key flock"></i>Flock Safety · state totals<input id="flockLayer" type="checkbox" checked></label>
+<label><i class="key usNode" aria-hidden="true"></i>Reader locations<input id="usNodesLayer" type="checkbox" aria-describedby="usNodesStatus" checked></label>
 </fieldset>
+<p id="usNodesStatus" role="status">Loading reader locations…</p>
 <details id="flockControls"><summary>Regional inventory totals</summary><label for="flockState">Reporting area</label><select id="flockState"><option value="">United States</option></select>
 <p id="flockValue"></p><p id="flockSubset"></p><p id="flockDate"></p><a href="https://deflock.me/" target="_blank" rel="noopener noreferrer">DeFlock public inventory ↗</a></details>
 

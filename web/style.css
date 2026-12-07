@@ -54,6 +54,11 @@ nav button.active,button[aria-pressed=true]{background:#304352;border-color:#7ea
 .key{display:inline-flex;align-items:center;justify-content:center;flex:none;width:10px;height:10px;border-radius:50%}
 .key.hls{background:#36d991}.key.image{background:#ff9d45}.key.failed{background:#ff5865}.key.link{background:#aab9c7}
 .key.flock{background:#bb88ef;box-shadow:inset 0 0 0 1px #debbff;border-radius:2px}
+.key.usNode{width:8px;height:8px;background:#8b5cf6;border:1px solid #fff}
+.leaflet-us-nodes-pane{z-index:450;pointer-events:none}
+#usNodesStatus:empty{display:none}
+.nodePopup{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0}
+.nodePopup dt{font-weight:600}.nodePopup dd{margin:0;overflow-wrap:anywhere}
 .key.train,.key.bus,.key.air{width:17px;height:17px;font:700 11px/1 system-ui;color:#122332;border-radius:3px}
 .key.train,.serviceMarker.train>span{background:#63c6f3}
 .key.bus,.serviceMarker.bus>span{background:#f4d469}

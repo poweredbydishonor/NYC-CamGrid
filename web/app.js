@@ -383,6 +383,68 @@ el('patrol').onclick=()=>{
 document.onkeydown=e=>{if(e.key==='Escape'){if(patrol)el('patrol').click();closeCamera();if(group)filter();}};
 
 async function jsonFile(url){const r=await fetch(url);if(!r.ok)throw Error();return r.json();}
+
+function nodePopup(properties) {
+  const fields = document.createElement('dl');
+  fields.className = 'nodePopup';
+  for (const [key, label] of [['brand','Brand'], ['operator','Operator'],
+    ['surveillanceZone','Surveillance zone'], ['direction','Direction']]) {
+    const value = properties?.[key];
+    fields.append(textNode('dt', label), textNode('dd', value == null || value === '' ? '—' : value));
+  }
+  return fields;
+}
+
+async function loadUsNodes() {
+  const toggle = el('usNodesLayer'), status = el('usNodesStatus');
+  const data = await jsonFile('./us-nodes.geojson');
+  const pane = map.createPane('us-nodes');
+  const renderer = L.canvas({pane:'us-nodes'});
+  const style = {renderer, pane:'us-nodes', interactive:false, radius:3.5,
+    fillColor:'#8b5cf6', color:'#ffffff', weight:1, fillOpacity:0.85};
+  const nodes = L.geoJSON(data, {
+    attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    pointToLayer: (feature, latlng) => L.circleMarker(latlng, style)
+  });
+  const markers = nodes.getLayers();
+  nodes.bindPopup(marker => nodePopup(marker.feature.properties));
+
+  function setVisible() {
+    pane.hidden = !toggle.checked;
+    if (toggle.checked) nodes.addTo(map);
+    else nodes.remove();
+  }
+  toggle.addEventListener('change', setVisible);
+  setVisible();
+  status.textContent = '';
+
+  // The transparent canvas must pass clicks between dots through to the other layers.
+  const container = map.getContainer();
+  container.addEventListener('click', event => {
+    if (!toggle.checked || container.classList.contains('picking') || map.dragging.moved() || map.boxZoom.moved()) return;
+    if (event.target !== container && event.target.tagName !== 'CANVAS') return;
+    const point = map.mouseEventToContainerPoint(event);
+    const radius = style.radius + style.weight / 2;
+    const pad = L.point(radius + 1, radius + 1);
+    const bounds = L.latLngBounds(map.containerPointToLatLng(point.subtract(pad)),
+      map.containerPointToLatLng(point.add(pad)));
+    // Last drawn wins when multiple dots overlap.
+    for (let i = markers.length - 1; i >= 0; i--) {
+      const marker = markers[i], latlng = marker.getLatLng();
+      if (bounds.contains(latlng) && map.latLngToContainerPoint(latlng).distanceTo(point) <= radius) {
+        marker.fire('click', {latlng, originalEvent:event}, true);
+        event.stopPropagation();
+        return;
+      }
+    }
+  }, true);
+}
+
+loadUsNodes().catch(() => {
+  el('usNodesLayer').checked = false;
+  el('usNodesLayer').disabled = true;
+  el('usNodesStatus').textContent = 'Could not load reader locations. Refresh to retry.';
+});
 async function boot(){
   [cameras,regions]=await Promise.all([jsonFile('/cams'),jsonFile('/regions')]);
   const states=await jsonFile('/states.json');stateGeometry=states;

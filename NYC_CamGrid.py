@@ -36,6 +36,7 @@ ASSETS = {
     '/workspace.js': ('web/workspace.js','text/javascript'),
     '/layers.js': ('web/layers.js', 'text/javascript'),
     '/flock-regions.json': ('data/flock-regions.json', 'application/json'),
+    '/us-nodes.geojson': ('web/us-nodes.geojson', 'application/geo+json'),
     '/service-areas.json': ('data/service-areas.json', 'application/json'),
     '/app.js': ('web/app.js', 'text/javascript'),
     '/style.css': ('web/style.css', 'text/css'),
