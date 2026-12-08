@@ -339,7 +339,7 @@ async function refreshDirectory(){
     if(directoryVersion&&directoryVersion!==state.version){
       const prev=current;
       cameras=await jsonFile('/cams');indexDirectory();filter();
-      if(prev&&byId.has(prev.id)&&cameraLayersVisible(byId.get(prev.id)))openCamera(byId.get(prev.id));
+      if(prev&&byId.has(prev.id)&&cameraEnabled(byId.get(prev.id)))openCamera(byId.get(prev.id));
       else if(prev)closeCamera();
       renderWall();
       if(trip)await renewTrip(trip);

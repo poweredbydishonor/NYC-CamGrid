@@ -1,8 +1,8 @@
 # Coverage and playback
 
-The combined directory contains 42,287 camera views. The **Public CCTV** layer has 1,452 publisher-mapped views across 26 states. Of those, 646 are new and 806 are also in the traffic directory. Browser checks on December 7, 2026 played Seattle video and displayed snapshots from Austin and Yellowstone. [Public CCTV sources and viewing instructions](README.md#public-cctv)
+The combined directory contains 42,198 camera views. The **Public CCTV** layer has 1,452 publisher-mapped views across 26 states. Of those, 646 are new and 806 are also in the traffic directory. Browser checks on December 7, 2026 played Seattle video and displayed snapshots from Austin and Yellowstone. [Public CCTV sources and viewing instructions](README.md#public-cctv)
 
-The traffic directory in the table below contains 41,641 views across all 50 states, Washington, D.C., and Puerto Rico. Publishers list 12,396 video streams and 29,245 snapshot feeds in that directory. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
+The traffic directory in the table below contains 41,552 views across all 50 states, Washington, D.C., and Puerto Rico. Publishers list 12,428 video streams and 29,124 snapshot feeds in that directory. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
 
 On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chromium. Within a 20-second sample window, 19 played video, 30 displayed a decoded image, and 3 returned no frame. Video required an advancing playhead and decoded frames. An image result can include a fallback snapshot, a cached image, or a publisher notice. Camera health varies over time.
 
@@ -17,7 +17,7 @@ On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chr
 | [Connecticut](https://www.ctroads.org/map) | 347 | Snapshot displayed | CAM 35 Westport I-95 NB Exit 18 - Sherwood Is. Connector |
 | [Delaware](https://tmc.deldot.gov/datamap/) | 320 | Video played | CONCORD AVE @ BAYNARD BLVD |
 | [District of Columbia](https://www.trafficview.org/live_traffic/) | 133 | No frame during sample | 14th St and Pennsylvania Ave NW |
-| [Florida](https://fl511.com/) | 5,092 | Snapshot displayed | SR-429 @ MM 49.2 SB |
+| [Florida](https://fl511.com/) | 5,003 | Updating snapshot displayed | I-75 Alligator Alley, mile 52 |
 | [Georgia](https://511ga.org/) | 840 | Video played | NB GA Bridge |
 | [Hawaii](https://goakamai.org/cameras/) | 467 | No frame during sample | King and University |
 | [Idaho](https://511.idaho.gov/) | 708 | Snapshot displayed | D2 US-95 0.3 Jackson Third 2-13 |
@@ -60,6 +60,12 @@ On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chr
 | [West Virginia](https://www.wv511.org/) | 127 | Video played | I-64 @ 53 Dunbar |
 | [Wisconsin](https://511wi.gov/) | 502 | Video played | WIS 113 at Merrimac Ferry South Shore |
 | [Wyoming](https://www.wyoroad.info/pls/Browse/WRR.Cameras) | 775 | Snapshot displayed | WYO 28 Limestone Mountain - Road Surface on WY28 |
+
+## Florida playback
+
+FL511 lists 5,003 camera views. Of those, 4,430 advertise video exclusively through the state’s player, another 31 publish a direct HLS URL, and 542 list snapshots alone. Each view has its FL511 image ID. Opening **Watch on FL511** selects that camera on the state map. CamGrid keeps the camera’s updating image available when direct video fails. [FL511 camera directory](https://fl511.com/list/cameras)
+
+On December 7, 2026, images decoded through the CamGrid server for cameras in all seven FDOT districts. The I-75 Alligator Alley camera returned different frames on successive checks. All 31 direct HLS endpoints returned an upstream error from the test environment, so continuous in-app Florida video remains unverified.
 
 ## Reported playback failures
 

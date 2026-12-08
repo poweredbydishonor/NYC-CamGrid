@@ -5,7 +5,6 @@ L.control.zoom({position:'bottomright'}).addTo(map);
 addBaseMap(map);
 const dots = L.layerGroup().addTo(map);
 const publicCctvDots = L.layerGroup();
-const publicCctvIcon = L.divIcon({className:'cctvMarker',iconSize:[13,13]});
 const boundsByState = new Map();
 let stateGeometry=null;
 const byId = new Map();
@@ -17,31 +16,28 @@ const pageSize = 12;
 const count = n => n.toLocaleString('en-US');
 const coord = c => c.lat !== null && c.lon !== null;
 const textNode = (tag, text) => {const n=document.createElement(tag); n.textContent=text; return n;};
-const label = c => c.parkName !== undefined ? 'Park webcam' : c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
+const label = c => c.publisherVideo && c.kind==='image' ? 'Snapshot · video on FL511' : c.parkName !== undefined ? 'Park webcam' : c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
 
 const cameraStyle = {
   hls:{color:'#36d991',name:'Video'}, image:{color:'#ff9d45',name:'Snapshot'},
   failed:{color:'#ff5865',name:'Playback unavailable'}, link:{color:'#aab9c7',name:'Publisher player'}
 };
 const enabledCameras = new Set(Object.keys(cameraStyle));
-const publicCctvStyle = {color:'#14bfcd', name:'Public CCTV'};
 function cctvVisible(camera) {return Boolean(camera.publicCctv && el('publicCctv').checked);}
 function cameraLayersVisible(camera) {return cctvVisible(camera) || (!camera.cctvOnly && el('trafficFeeds').checked);}
-function markerStyle(kind) {return kind==='cctv' ? publicCctvStyle : cameraStyle[kind];}
 const recent = new Map();
 function cameraKind(camera) {
   const result = recent.get(camera.id);
   return result && Date.now()-result.time < 120000 ? result.kind : camera.kind;
 }
 function cameraEnabled(camera) {
-  return cctvVisible(camera) || (!camera.cctvOnly && el('trafficFeeds').checked && enabledCameras.has(cameraKind(camera)));
+  return cameraLayersVisible(camera) && enabledCameras.has(cameraKind(camera));
 }
-function markerKind(camera) {return cctvVisible(camera) ? 'cctv' : cameraKind(camera);}
 
 function cameraCluster(views) {
   const counts = {};
   for (const c of views) {
-    const kind = markerKind(c);
+    const kind = cameraKind(c);
     counts[kind] = (counts[kind] || 0) + 1;
   }
   const badge = textNode('span','');
@@ -50,10 +46,10 @@ function cameraCluster(views) {
   const bands = [], descriptions = [];
   for (const [kind,total] of Object.entries(counts)) {
     const next = at + 100 * total/views.length;
-    bands.push(markerStyle(kind).color+' '+at+'% '+next+'%');
-    descriptions.push(markerStyle(kind).name+' '+count(total)); at=next;
+    bands.push(cameraStyle[kind].color+' '+at+'% '+next+'%');
+    descriptions.push(cameraStyle[kind].name+' '+count(total)); at=next;
   }
-  badge.style.background = bands.length===1 ? markerStyle(markerKind(views[0])).color : 'conic-gradient('+bands.join(',')+')';
+  badge.style.background = bands.length===1 ? cameraStyle[cameraKind(views[0])].color : 'conic-gradient('+bands.join(',')+')';
   badge.append(textNode('span',count(views.length)));
   return {icon:L.divIcon({className:'cameraCluster',html:badge,iconSize:[33,33]}),
     title:descriptions.join(' · ')};
@@ -77,10 +73,11 @@ function renderMap() {
     const layer=publicFeed?publicCctvDots:dots;
     if (views.length===1) {
       const style=cameraStyle[cameraKind(c)];
-      const marker=publicFeed
-        ? L.marker([c.lat,c.lon],{icon:publicCctvIcon,title:c.name,zIndexOffset:200})
-        : L.circleMarker([c.lat,c.lon],{radius:5,weight:1,color:'#14202a',fillColor:style.color,fillOpacity:1});
-      marker.addTo(layer).bindTooltip(textNode('span',c.name+' · '+(publicFeed?label(c):style.name)));
+      const angles=CameraSymbols.bearings({facing:c.facing});
+      const tip=c.name+' · '+style.name+(angles.length?' · '+CameraSymbols.caption(angles):'');
+      const marker=L.marker([c.lat,c.lon],{icon:CameraSymbols.icon(cameraKind(c),angles),
+        title:c.name,alt:tip,zIndexOffset:publicFeed?200:0});
+      marker.addTo(layer).bindTooltip(textNode('span',tip));
       marker.on('click',()=>selectCamera(c));
     } else {
       const center = L.latLngBounds(views.map(c=>[c.lat,c.lon]));
@@ -103,11 +100,11 @@ function listResults() {
   const rows=group || filtered;
   const start=page*pageSize;
   el('summary').textContent=count(rows.length)+' listed '+(rows.length===1?'view':'views')+(group?' at this location':region?' in '+region:' nationwide');
-  el('find').disabled=!rows.some(c=>c.kind!=='link');
+  el('find').disabled=!rows.some(c=>c.kind!=='link') || el('kind').value==='publisherVideo';
   const list=el('list'); list.replaceChildren();
   for (const c of rows.slice(start,start+pageSize)) {
     const b=textNode('button',c.name);
-    const swatch=document.createElement('i');swatch.className='key '+markerKind(c);
+    const swatch=document.createElement('i');swatch.className='key '+cameraKind(c);
     b.prepend(swatch);
     const checked=recent.get(c.id);
     const last=checked && Date.now()-checked.time<120000 ? ({failed:' · unavailable on last try',image:' · snapshot received',hls:' · played here'})[checked.kind] : '';
@@ -121,7 +118,7 @@ function listResults() {
 function updateCameraRows(reset) {
   const kind=el('kind').value;
   const term=el('query').value.trim().toLowerCase(), area=el('borough').value;
-  filtered=cameras.filter(c=>cameraEnabled(c) && (!kind||cameraKind(c)===kind) && (!region||c.state===region) && (!area||c.area===area) && (!term||c.search.includes(term)));
+  filtered=cameras.filter(c=>cameraEnabled(c) && (!kind||cameraKind(c)===kind||(kind==='publisherVideo'&&c.publisherVideo)) && (!region||c.state===region) && (!area||c.area===area) && (!term||c.search.includes(term)));
   if(reset){group=null;page=0;}
   else {if(group)group=group.filter(cameraEnabled);page=Math.min(page,Math.max(0,Math.ceil((group||filtered).length/pageSize)-1));}
   listResults();renderMap();
@@ -147,7 +144,7 @@ function chooseRegion(value) {
   const a=el('regionLink'); a.hidden=!value;
   if (value) {a.href=regions[value][1]; a.textContent='Open '+value+' agency map ↗';}
   const note=el('coverageNote');
-  const notes={Alaska:'Alaska 511 publishes individual road snapshots. Choose a view or find a working feed.',Ohio:'OHGO publishes road snapshots and updates them about every five seconds.',Arkansas:'Additional statewide cameras are on IDrive Arkansas, courtesy of the Arkansas Department of Transportation.',
+  const notes={Florida:'FL511 snapshots refresh every minute. Choose Watch on FL511 for the agency’s video player.',Alaska:'Alaska 511 publishes individual road snapshots. Choose a view or find a working feed.',Ohio:'OHGO publishes road snapshots and updates them about every five seconds.',Arkansas:'Additional statewide cameras are on IDrive Arkansas, courtesy of the Arkansas Department of Transportation.',
     Wyoming:'WYDOT views without published coordinates appear in the camera list.',
     'District of Columbia':'TrafficView snapshots timed out during testing.'};
   note.textContent=notes[value]||''; note.hidden=!note.textContent;
@@ -222,7 +219,7 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
         status.textContent=error.message+(changedAt?' · showing snapshot from '+changedAt:'');
         report('failed');
       } finally {
-        if(!stopped) poll=setTimeout(next,c.publicCctv?60000:c.agency==='Ohio'||(c.area&&c.agency==='New York')?5000:c.agency==='Alaska'?30000:15000);
+        if(!stopped) poll=setTimeout(next,(c.publicCctv || c.agency==='Florida')?60000:c.agency==='Ohio'||(c.area&&c.agency==='New York')?5000:c.agency==='Alaska'?30000:15000);
       }
     }
     next();
@@ -231,6 +228,7 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
     stopVideo();
     if(stopped) return;
     const v=document.createElement('video');
+    if(c.publisherVideo && c.hasStill)v.poster='/img/'+encodeURIComponent(c.id);
     video=v;v.muted=true;v.autoplay=true;v.playsInline=true;v.controls=true;box.prepend(v);
     let lastTime=null,lastMove=performance.now(),started=false,pausedByUser=false;
     function failed(message,tryNative=false) {
@@ -310,6 +308,11 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
     } catch {if(stopped)return;}
     publisherLink();
   }
+  if(c.publisherVideo && box.id!=='viewMedia'){
+    const watch=textNode('a','Watch on FL511 ↗');
+    watch.className='floridaPlayer';watch.href=c.publisher;watch.target='_blank';watch.rel='noopener noreferrer';
+    box.append(watch);
+  }
   if(c.parkName !== undefined) startParkView();
   else if(c.kind==='image'||stillOnly) snapshots();
   else if(c.kind==='link') publisherLink();
@@ -374,9 +377,11 @@ function openCamera(c,zoom=false,onResult){
   el('camName').textContent=c.name;el('mediaLabel').textContent=label(c);
   const position=coord(c) ? (c.publicCctv?'Published location '+c.lat+', '+c.lon:c.lat.toFixed(4)+', '+c.lon.toFixed(4)) : 'Coordinates unavailable';
   el('details').textContent=[c.state,c.area,c.parkName,c.publicCctv?'Published by '+c.publicCctv:c.agency!==c.state?'Published by '+c.agency:null,position].filter(Boolean).join(' · ');
-  el('cameraFacing').textContent='Reported facing · '+(c.facing||'Unpublished');
+  el('cameraFacing').textContent='Reported facing · '+CameraSymbols.caption(CameraSymbols.bearings({facing:c.facing}))+(c.roadDirection?' · Roadway '+c.roadDirection:'');
   el('addCameraStop').disabled=!coord(c);
   el('addCameraStop').hidden=workspaceTab!=='camera';
+  el('source').textContent=c.publisherVideo?'Watch on FL511 ↗':'Open publisher ↗';
+  el('source').classList.toggle('publisherVideo',Boolean(c.publisherVideo));
   el('source').href=c.publisher;el('zoom').disabled=!coord(c);
   el('pin').textContent=pins.includes(c.id)?'Pinned ✓':'Pin to wall';
   stopViewer=media(el('viewMedia'),c,false,onResult);
@@ -401,7 +406,7 @@ el('zoom').onclick=()=>{if(current&&coord(current))map.setView([current.lat,curr
 function savePins(){try{localStorage.setItem('camgrid.wall',JSON.stringify(pins));}catch{}}
 function renderWall(){
   wallStops.forEach(stop=>stop());wallStops=[];const grid=el('wallGrid');grid.replaceChildren();
-  const visiblePins=pins.filter(id=>byId.has(id) && cameraLayersVisible(byId.get(id)));
+  const visiblePins=pins.filter(id=>byId.has(id) && cameraEnabled(byId.get(id)));
   el('wallBtn').textContent='Wall ('+pins.length+')';el('wall').hidden=!wallOpen||!visiblePins.length;
   el('wallBtn').setAttribute('aria-expanded',String(!el('wall').hidden));
   if(el('wall').hidden)return;
@@ -423,7 +428,7 @@ el('patrol').onclick=()=>{
   else{const go=()=>{const pool=group||filtered;if(pool.length)openCamera(pool[Math.floor(Math.random()*pool.length)],true);};go();patrol=setInterval(go,8000);}
   el('patrol').setAttribute('aria-pressed',String(!!patrol));
 };
-document.onkeydown=e=>{if(e.key==='Escape'){if(patrol)el('patrol').click();closeCamera();if(group)filter();}};
+document.onkeydown=e=>{if(e.key==='Escape' && el('mapLayers').hidden){if(patrol)el('patrol').click();closeCamera();if(group)filter();}};
 
 async function jsonFile(url){const r=await fetch(url);if(!r.ok)throw Error();return r.json();}
 
@@ -432,10 +437,7 @@ function compassHeading(degrees) {
   return compassPoints[Math.round(degrees / 22.5) % 16]+' ('+Number(degrees.toFixed(1))+'°)';
 }
 function readerFacing(properties) {
-  const bearings = Array.isArray(properties?.directions) ? properties.directions : [];
-  const values = [...new Set([properties?.direction, ...bearings].filter(v => v != null && v !== ''))];
-  return values.map(v => Number.isFinite(Number(v)) && Number(v)>=0 && Number(v)<=360 ? compassHeading(Number(v)) : String(v)).join(', ')
-    || properties?.directionCardinal || 'Unpublished';
+  return CameraSymbols.caption(CameraSymbols.bearings(properties || {}));
 }
 
 function nodePopup(properties) {
@@ -454,7 +456,8 @@ async function loadUsNodes() {
   const data = await jsonFile('./us-nodes.geojson');
   const pane = map.createPane('us-nodes');
   const renderer = L.canvas({pane:'us-nodes'});
-  const style = {renderer, pane:'us-nodes', interactive:false, radius:3.5,
+  renderer._updateCircle = CameraSymbols.paintReader;
+  const style = {renderer, pane:'us-nodes', interactive:false, radius:14,
     fillColor:'#8b5cf6', color:'#ffffff', weight:1, fillOpacity:0.85};
   const nodes = L.geoJSON(data, {
     attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
@@ -466,7 +469,7 @@ async function loadUsNodes() {
   function setVisible() {
     pane.hidden = !toggle.checked;
     if (toggle.checked) nodes.addTo(map);
-    else nodes.remove();
+    else {nodes.closePopup();nodes.remove();}
   }
   toggle.addEventListener('change', setVisible);
   setVisible();
@@ -478,7 +481,7 @@ async function loadUsNodes() {
     if (!toggle.checked || container.classList.contains('picking') || map.dragging.moved() || map.boxZoom.moved()) return;
     if (event.target !== container && event.target.tagName !== 'CANVAS') return;
     const point = map.mouseEventToContainerPoint(event);
-    const radius = style.radius + style.weight / 2;
+    const radius = CameraSymbols.readerSize(map.getZoom()) + 2;
     const pad = L.point(radius + 1, radius + 1);
     const bounds = L.latLngBounds(map.containerPointToLatLng(point.subtract(pad)),
       map.containerPointToLatLng(point.add(pad)));
@@ -511,7 +514,7 @@ async function boot(){
   for(const name of Object.keys(regions).sort())el('region').add(new Option(name,name));
   for(const b of ['Bronx','Brooklyn','Manhattan','Queens','Staten Island'])el('borough').add(new Option(b,b));
   indexDirectory();
-  try{pins=[...new Set(JSON.parse(localStorage.getItem('camgrid.wall')||'[]'))].filter(id=>byId.has(id)).slice(-12);}catch{}
+  try{const aliases=new Map(cameras.flatMap(c=>(c.aliases||[]).map(id=>[id,c.id])));pins=[...new Set(JSON.parse(localStorage.getItem('camgrid.wall')||'[]').map(id=>aliases.get(id)||id))].filter(id=>byId.has(id)).slice(-12);}catch{}
   chooseRegion('');renderWall();
   document.dispatchEvent(new Event('directoryready'));
 }

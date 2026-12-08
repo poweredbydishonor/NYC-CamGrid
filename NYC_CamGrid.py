@@ -38,7 +38,7 @@ ASSETS = {
     '/layers.js': ('web/layers.js', 'text/javascript'),
     '/flock-regions.json': ('data/flock-regions.json', 'application/json'),
     '/us-nodes.geojson': ('web/us-nodes.geojson', 'application/geo+json'),
-    '/service-areas.json': ('data/service-areas.json', 'application/json'),
+    '/camera-symbols.js': ('web/camera-symbols.js','text/javascript'),
     '/camera-path.js': ('web/camera-path.js', 'text/javascript'),
     '/app.js': ('web/app.js', 'text/javascript'),
     '/style.css': ('web/style.css', 'text/css'),
@@ -55,7 +55,7 @@ URI = re.compile(r'(?<=URI=")[^"]+(?=")')
 SECRET = secrets.token_bytes(32)
 
 def hosts_for(cam):
-    hosts = {urlsplit(cam['url']).hostname, urlsplit(cam.get('still','')).hostname}
+    hosts = {urlsplit(cam['url']).netloc, urlsplit(cam.get('still','')).netloc}
     if hosts.intersection({'nyctmc.org','webcams.nyctmc.org'}):
         hosts.update(('nyctmc.org','webcams.nyctmc.org'))
     if 'nvroads.com' in hosts:
@@ -69,13 +69,13 @@ class MediaRedirect(HTTPRedirectHandler):
         self.hosts = hosts
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not clean_url(newurl) or urlsplit(newurl).hostname not in self.hosts:
+        if not clean_url(newurl) or urlsplit(clean_url(newurl)).netloc not in self.hosts:
             raise ValueError('unsupported publisher redirect')
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 def media_fetch(url, cam, range_header=None):
     hosts = hosts_for(cam)
-    if not clean_url(url) or urlsplit(url).hostname not in hosts:
+    if not clean_url(url) or urlsplit(clean_url(url)).netloc not in hosts:
         raise ValueError('unsupported media origin')
     headers = {'User-Agent': UA, 'Cache-Control': 'no-cache'}
     if range_header and re.fullmatch(r'bytes=\d+-\d*', range_header):
@@ -91,7 +91,7 @@ def sign(cid, value):
 
 def local_uri(cid, base, ref, hosts):
     url = urljoin(base, ref)
-    if not clean_url(url) or urlsplit(url).hostname not in hosts:
+    if not clean_url(url) or urlsplit(clean_url(url)).netloc not in hosts:
         raise ValueError('unsupported playlist origin')
     value = base64.urlsafe_b64encode(url.encode()).decode().rstrip('=')
     return '/part/'+cid+'/'+sign(cid,value)+'/'+value
@@ -337,6 +337,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with self.server.tile_slots:
                 body, _, _, _ = media_fetch(url, {'url':url})
             return self.send(200, body, image_type(body), cache='public, max-age=86400')
+        if path == '/service-areas.json':
+            return self.send(200,json.dumps(mobility.area_directory()).encode(),'application/json')
         if path in ASSETS:
             file,mime = ASSETS[path]
             return self.send(200,(ROOT/file).read_bytes(),mime)

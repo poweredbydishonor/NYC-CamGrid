@@ -12,9 +12,35 @@ from urllib.parse import urlencode
 
 from conditions import cached
 from routes import ROOT, InputError, fetch_json, valid_point
-from transit import mbta_positions, metro_positions
+from transit import NATIONAL, mbta_positions, metro_positions, national_positions, national_detail
 
 AREAS = json.loads((ROOT / 'data/service-areas.json').read_bytes())
+for area, source in NATIONAL.items():
+    AREAS[area] = dict(name=source['name'], state=source['state'], point=source['point'],
+                       transit=source['name'], modes=source['modes'], rail='train' in source['modes'])
+    for key in ('statePoints','riderUrl'):
+        if source.get(key):
+            AREAS[area][key] = source[key]
+    if source.get('key'):
+        AREAS[area]['requiresKey'] = source['key']
+for area in AREAS.values():
+    if 'state' not in area:
+        match = re.search(r', ([A-Z]{2})(?:$|\b)', area['name'])
+        if match:
+            area['state'] = match[1]
+
+
+state_names = {v[0]:k for k,v in json.loads((ROOT/'data/regions.json').read_bytes()).items()}
+for area in AREAS.values():
+    if area.get('state') in state_names:
+        area['stateName'] = state_names[area['state']]
+
+
+def area_directory():
+    return {key:dict(area, keyReady=bool(os.environ.get(area['requiresKey']))) if area.get('requiresKey') else area
+            for key,area in AREAS.items()}
+
+
 AIRLINES = {'AAL':'American','ASA':'Alaska','DAL':'Delta','UAL':'United','SWA':'Southwest',
             'JBU':'JetBlue','FFT':'Frontier','NKS':'Spirit','HAL':'Hawaiian','SCX':'Sun Country',
             'SKW':'SkyWest','ENY':'Envoy Air','RPA':'Republic','JIA':'PSA','PDT':'Piedmont',
@@ -122,6 +148,8 @@ def load(source, area):
         return rail_positions()
     if source == 'air':
         return airline_positions(area)
+    if area in NATIONAL:
+        return national_positions(area)
     return mbta_positions() if area == 'bos' else metro_positions(area)
 
 
@@ -194,6 +222,11 @@ def airline_detail(area, flight):
 def service_detail(area, mode, identity):
     if mode == 'air':
         return airline_detail(area, identity)
+    if isinstance(area,str) and area in NATIONAL and mode in ('train','bus') and isinstance(identity,str):
+        row = next((r for r in report('transit',area)['items'] if r['id']==identity and r['mode']==mode), None)
+        if not row:
+            raise InputError('This trip is no longer in the agency report.')
+        return national_detail(area,row)
     if area != 'bos' or mode not in ('bus', 'train') or not isinstance(identity, str):
         raise InputError('Choose a local MBTA trip or a listed airline flight.')
     rows = report('transit', 'bos')['items']

@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from providers import camera, clean_url
+from providers import camera, clean_url, reported_facing
 
 # The viewer only uses media on these reviewed agency or publisher CDN hosts.
 MAPS = {
@@ -19,7 +19,7 @@ MAPS = {
     'wi': ('Wisconsin', '511wi.gov', ('cctv1.dot.wi.gov','cctv2.dot.wi.gov')),
     'la': ('Louisiana', 'www.511la.org', (
         'itsstreamingno.dotd.la.gov','itsstreamingbr.dotd.la.gov','itsstreamingbr2.dotd.la.gov')),
-    'fl': ('Florida', 'fl511.com', ()),
+    'fl': ('Florida', 'fl511.com', tuple(f'dis-se{i}.divas.cloud' for i in range(1, 26))),
     'ut': ('Utah', 'udottraffic.utah.gov', ()),
     'id': ('Idaho', '511.idaho.gov', ()),
     'az': ('Arizona', 'az511.gov', ()),
@@ -74,6 +74,19 @@ def map_views(key, sites):
             row = camera(name, state, lat, lon, video or still,
                          'hls' if video else 'image', state, stable='511:'+key+':'+str(view['id']), alternate=still if video else '')
             if row:
+                if key == 'fl' and str(site['id']).isdigit():
+                    row['publisher'] = 'https://fl511.com/map#camera-' + str(site['id'])
+                    roadway = str(site.get('direction') or '').strip()
+                    if roadway.lower() in ('northbound','southbound','eastbound','westbound'):
+                        row['roadDirection'] = roadway.lower()
+                    channel = re.fullmatch(r'/chan-(\d+)_h/index\.m3u8', urlsplit(view.get('videoUrl') or '').path)
+                    if channel:
+                        row['flChannel'] = channel[1]
+                    if view.get('videoUrl') and not view.get('videoDisabled'):
+                        row['publisherVideo'] = True
+                facing = reported_facing(view) or reported_facing(site)
+                if facing:
+                    row['facing'] = facing
                 row['siteId'] = str(site['id'])
                 rows.append(row)
     return rows
@@ -166,6 +179,29 @@ def merge_map(cameras, key, rows):
     if key=='az':
         hosts.add('az511.com')
     previous = defaultdict(list)
+    retired = []
+    if key=='fl':
+        # The legacy DIVAS image directory has been withdrawn. Keep a pin alias
+        # only when the state directory identifies the same published view.
+        for cid, row in list(cameras.items()):
+            if row['agency']==state and urlsplit(row['url']).hostname in ('images-dim.divas.cloud','snapshots.divas.cloud'):
+                retired.append(cameras.pop(cid))
+    aliases = defaultdict(list)
+    if retired:
+        for field in ('flChannel','name'):
+            index = defaultdict(list)
+            for row in rows:
+                if row.get(field):
+                    index[row[field]].append(row)
+            for old in retired[:]:
+                channel = re.search(r'chan-(\d+)\.jpg$',urlsplit(old['url']).path,re.I)
+                value = old['name'] if field=='name' else (channel[1] if channel else None)
+                matches = index.get(value,[])
+                if len(matches)==1 and None not in (*location(matches[0]),*location(old)):
+                    target = matches[0]
+                    if max(abs(target[k]-old[k]) for k in ('lat','lon'))<.004:
+                        aliases[target['id']].append(old['id'])
+                        retired.remove(old)
     for cid, row in list(cameras.items()):
         url = urlsplit(row['url'])
         if row['agency']==state and url.hostname in hosts and url.path.lower().startswith('/map/cctv/'):
@@ -177,6 +213,9 @@ def merge_map(cameras, key, rows):
     single_previous = {loc for loc, entries in previous.items() if len(entries)==1}
     for row in rows:
         row.pop('siteId')
+        row.pop('flChannel',None)
+        if row['id'] in aliases:
+            row['aliases'] = aliases[row['id']]
         loc = location(row)
         old = previous.get(loc, [])
         image_id = urlsplit(row.get('still') or row['url']).path.rsplit('/',1)[-1]
@@ -203,6 +242,10 @@ def apply(cameras, directory, override=None):
             continue
         with gzip.open(path,'rt',encoding='utf8') as src:
             rows = json.load(src)
+        if (key=='fl' and override and path.parent==override and (directory/path.name).exists()
+                and (not rows or 'publisher' not in rows[0])):
+            with gzip.open(directory/path.name,'rt',encoding='utf-8') as src:
+                rows = json.load(src)
         if key in MAPS:
             if rows:
                 merge_map(cameras,key,rows)

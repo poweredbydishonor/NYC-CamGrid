@@ -16,7 +16,7 @@ document.querySelectorAll('[data-camera-type]').forEach(input => {
   input.onchange = () => {
     if (input.checked) enabledCameras.add(input.dataset.cameraType);
     else enabledCameras.delete(input.dataset.cameraType);
-    updateRouteSelection();filter();
+    syncCameraSwitches();
   };
 });
 
@@ -126,14 +126,14 @@ jsonFile('/flock-regions.json').then(rows=>{
 initRegions();
 
 // Each source has its own polling schedule. Disabled layers do no work.
-let serviceAreas={}, market='stl', servicePage=0, selectedService=null;
+let serviceAreas={}, market='stl', serviceState='', servicePage=0, selectedService=null;
 const services=new Set(), reports=new Map(), serviceSymbols={train:'T',bus:'B',air:'✈'};
 const serviceNames={train:'Passenger train',bus:'Public bus',air:'Airline flight'};
 const serviceMarkers=L.layerGroup().addTo(map);
 let layerPrefs={};
 try {layerPrefs=JSON.parse(localStorage.getItem('camgrid.layers')||'{}')||{};}catch{}
 function saveLayerPrefs(){
-  try{localStorage.setItem('camgrid.layers',JSON.stringify({market, cameras:[...enabledCameras],
+  try{localStorage.setItem('camgrid.layers',JSON.stringify({market, serviceState, readers:el('usNodesLayer').checked, cameras:[...enabledCameras],
     services:[...services], inventory:el('flockLayer').checked, publicCctv:el('publicCctv').checked, trafficFeeds:el('trafficFeeds').checked}));}catch{}
 }
 for(const input of document.querySelectorAll('[data-camera-type]')){
@@ -145,15 +145,22 @@ for(const input of document.querySelectorAll('[data-camera-type]')){
 }
 if(typeof layerPrefs.inventory==='boolean')el('flockLayer').checked=layerPrefs.inventory;
 el('flockLayer').addEventListener('change',saveLayerPrefs);
+if(typeof layerPrefs.readers==='boolean')el('usNodesLayer').checked=layerPrefs.readers;
+el('usNodesLayer').addEventListener('change',saveLayerPrefs);
+function syncCameraSwitches(){
+  if(current && !cameraEnabled(current))closeCamera();
+  el('cctvTools').hidden=!el('publicCctv').checked;
+  const any=el('publicCctv').checked || el('trafficFeeds').checked;
+  for(const input of document.querySelectorAll('[data-camera-type]'))input.disabled=!any;
+  updateRouteSelection();filter();renderWall();saveLayerPrefs();
+}
 for(const id of ['publicCctv','trafficFeeds']){
   const input=el(id);
   if(typeof layerPrefs[id]==='boolean')input.checked=layerPrefs[id];
-  input.onchange=()=>{
-    el('cctvTools').hidden=!el('publicCctv').checked;
-    if(current && (!cameraLayersVisible(current) || (id==='publicCctv' && !input.checked && current.publicCctv))) closeCamera();
-    updateRouteSelection();filter();renderWall();saveLayerPrefs();
-  };
+  input.onchange=syncCameraSwitches;
 }
+for(const input of document.querySelectorAll('[data-camera-type]'))
+  input.disabled=!el('publicCctv').checked && !el('trafficFeeds').checked;
 el('cctvTools').hidden=!el('publicCctv').checked;
 el('browseCctv').onclick=()=>{
   changeTab('camera');
@@ -173,18 +180,25 @@ function desiredFeeds(){
   const result=new Map(), area=serviceAreas[market];
   if(!area)return result;
   if(services.has('train'))result.set('rail',{source:'rail',area:''});
-  if(area.transit && (services.has('bus') || (services.has('train') && area.rail)))
+  if(area.transit && !(area.requiresKey && !area.keyReady) &&
+      ((services.has('bus') && (!area.modes || area.modes.includes('bus'))) || (services.has('train') && area.rail)))
     result.set('transit-'+market,{source:'transit',area:market});
   if(services.has('air'))result.set('air-'+market,{source:'air',area:market});
   return result;
 }
 function annotateArea(){
   const area=serviceAreas[market];if(!area)return;
-  el('areaCoverage').textContent=(area.transit?area.transit+' local positions. ':'No local bus feed connected here. ')+
-    'Amtrak is nationwide. Flights cover 100 nautical miles around this area.';
+  el('areaCoverage').textContent=area.requiresKey && !area.keyReady
+    ? area.transit+' requires '+area.requiresKey+' in the server environment. Amtrak is available separately.'
+    : (area.transit ? area.transit+' · '+(area.modes || (area.rail?['bus','train']:['bus'])).join(' and ')+' reports.'
+                    : 'Flight area. Choose a transit agency for local vehicle reports.');
+  if(area.riderUrl){
+    const link=textNode('a','Open agency tracker ↗');link.href=area.riderUrl;link.target='_blank';link.rel='noopener noreferrer';
+    el('areaCoverage').append(' ',link);
+  }
 }
 function centerArea(){
-  const area=serviceAreas[market];if(area)map.setView(area.point,8,{animate:false});
+  const area=serviceAreas[market];if(area)map.setView(area.statePoints?.[serviceState] || area.point,area.transit?11:8,{animate:false});
 }
 function toggleService(input){
   const mode=input.dataset.service;
@@ -205,27 +219,53 @@ el('serviceArea').onchange=e=>{
   pollServices();drawServices();saveLayerPrefs();
 };
 el('goArea').onclick=centerArea;
+function inServiceState(area){
+  return !serviceState || area.state===serviceState || Boolean(area.statePoints?.[serviceState]);
+}
+function populateAreas(){
+  const select=el('serviceArea');select.replaceChildren();
+  const groups=new Map();
+  const entries=Object.entries(serviceAreas).filter(([,area])=>inServiceState(area))
+    .sort(([,a],[,b])=>a.name.localeCompare(b.name));
+  for(const [id,area] of entries){
+    const groupName=area.transit?'Transit agencies':'Flight areas';
+    if(!groups.has(groupName)){
+      const group=document.createElement('optgroup');group.label=groupName;groups.set(groupName,group);
+    }
+    groups.get(groupName).append(new Option(area.name+(area.requiresKey&&!area.keyReady?' · key required':''),id));
+  }
+  for(const key of ['Transit agencies','Flight areas'])if(groups.has(key))select.append(groups.get(key));
+  if(!entries.some(([id])=>id===market))
+    market=(entries.find(([,a])=>a.transit&&(!a.requiresKey||a.keyReady)) || entries.find(([,a])=>a.transit) || entries[0])?.[0] || '';
+  select.value=market;
+}
+el('serviceState').onchange=e=>{
+  serviceState=e.target.value;populateAreas();
+  el('serviceArea').dispatchEvent(new Event('change'));
+};
 el('nearArea').onclick=()=>{
-  const point=map.getCenter();
-  let chosen=null, nearest=Infinity;
+  const center=map.getCenter();
+  const local=services.has('bus')||services.has('train');
+  let chosen,nearestState,nearest=Infinity;
   for(const [id,area] of Object.entries(serviceAreas)){
-    const miles=point.distanceTo(area.point)/1609.344;
-    if(miles<nearest){nearest=miles;chosen=id;}
+    if(local && (!area.transit || (area.requiresKey&&!area.keyReady)))continue;
+    for(const [state,point] of Object.entries({[area.state || '']:area.point,...area.statePoints})){
+      const distance=center.distanceTo(point);
+      if(distance<nearest){nearest=distance;chosen=id;nearestState=state;}
+    }
   }
   if(!chosen)return;
-  el('serviceArea').value=chosen;el('serviceArea').dispatchEvent(new Event('change'));
+  market=chosen;serviceState=nearestState || '';el('serviceState').value=serviceState;
+  populateAreas();el('serviceArea').dispatchEvent(new Event('change'));
 };
 jsonFile('/service-areas.json').then(areas=>{
   serviceAreas=areas;
-  if(Object.prototype.hasOwnProperty.call(areas,layerPrefs.market))market=layerPrefs.market;
-  for(const category of ['transit','metro','airport']){
-    const group=document.createElement('optgroup');
-    group.label={transit:'Local transit and flights',metro:'Major metro airspace',airport:'Other U.S. airport areas'}[category];
-    for(const [id,area] of Object.entries(areas))
-      if((area.transit?'transit':area.airport?'airport':'metro')===category)group.append(new Option(area.name,id));
-    el('serviceArea').append(group);
-  }
-  el('serviceArea').value=market;annotateArea();pollServices();drawServices();paintInventory();if(cameras.length)updateCameraRows(true);
+  const names=new Map(Object.values(areas).filter(a=>a.state).map(a=>[a.state,a.stateName || a.state]));
+  for(const [code,name] of [...names].sort((a,b)=>a[1].localeCompare(b[1])))el('serviceState').add(new Option(name,code));
+  if(names.has(layerPrefs.serviceState))serviceState=layerPrefs.serviceState;
+  if(Object.hasOwn(areas,layerPrefs.market))market=layerPrefs.market;
+  el('serviceState').value=serviceState;populateAreas();annotateArea();pollServices();drawServices();paintInventory();
+  if(cameras.length)updateCameraRows(true);
 }).catch(()=>{el('areaCoverage').textContent='Service-area directory unavailable. Reload to retry.';});
 
 // Only retain recent fixes for trips still present in this feed.
@@ -355,7 +395,8 @@ function serviceContent(row, motion){
       textNode('p','Destination · '+(detail?.destination || row.destination || 'Unpublished')),
       textNode('p',motion.caption));
   }
-  if(row.publisher==='MBTA' && detail?.eta && Date.now() < detail.eta*1000)row={...row,eta:detail.eta,stop:detail.stop};
+  if(detail?.stop && !row.stop)row={...row,stop:detail.stop};
+  if(detail?.eta && Date.now() < detail.eta*1000)row={...row,eta:detail.eta,stop:detail.stop};
   if(row.stop)box.append(textNode('p','Stop · '+row.stop));
   arrivalLine(box,'Estimated at stop',row.eta);
   arrivalLine(box,'Scheduled at stop',row.scheduled);
@@ -367,7 +408,7 @@ function serviceContent(row, motion){
       box.append(textNode('small',data.source+(data.reference?' · arrival time unavailable':'')));
     }else box.append(textNode('p',data?'Destination and arrival time unavailable.':'Checking the published route…'));
   }else if(!row.eta && !row.scheduled)box.append(textNode('p',row.publisher==='MBTA' && !detail?'Checking stop prediction…':'Arrival time unavailable.'));
-  box.append(textNode('small','Position reported '+localTime(row.reported)+(row.stale?' · latest refresh unavailable':'')));
+  box.append(textNode('small',(row.feedTime?'Feed reported ':'Position reported ')+localTime(row.reported)+(row.stale?' · latest refresh unavailable':'')));
   return box;
 }
 function focusService(row,center){
@@ -382,7 +423,7 @@ function focusService(row,center){
 }
 const detailRequests=new Set();
 function requestServiceDetail(row){
-  if(row.mode!=='air' && row.publisher!=='MBTA')return;
+  if(row.mode!=='air' && row.publisher!=='MBTA' && !row.tripId)return;
   const key=market+'|'+row.id;
   const previous=information.get(key);
   if(detailRequests.has(key) || (previous && Date.now()<previous.expires))return;

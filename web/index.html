@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CamGrid | Road operations</title><link rel="stylesheet" href="/vendor/leaflet.css"><link rel="stylesheet" href="/style.css">
-<script defer src="/vendor/leaflet.js"></script><script defer src="/vendor/hls.light.min.js"></script><script defer src="/vendor/protomaps-leaflet.js"></script><script defer src="/basemap.js"></script><script defer src="/app.js"></script><script defer src="/trip-progress.js"></script><script defer src="/workspace.js"></script><script defer src="/layers.js"></script><script defer src="/camera-path.js"></script></head>
+<script defer src="/vendor/leaflet.js"></script><script defer src="/vendor/hls.light.min.js"></script><script defer src="/vendor/protomaps-leaflet.js"></script><script defer src="/basemap.js"></script><script defer src="/camera-symbols.js"></script><script defer src="/app.js"></script><script defer src="/trip-progress.js"></script><script defer src="/workspace.js"></script><script defer src="/layers.js"></script><script defer src="/camera-path.js"></script></head>
 <body><main>
 <div class="topbar"><div class="brand"><i aria-hidden="true"></i>CamGrid<span>Road operations</span></div><nav aria-label="Workspace"><button data-tab="camera" aria-pressed="true">Cameras</button><button data-tab="route" aria-pressed="false">Routes</button><button data-tab="sources" aria-pressed="false">Sources</button></nav><button id="layersBtn" aria-controls="mapLayers" aria-expanded="false">Map layers</button><time id="clock" class="clock"></time></div>
 <div id="map" aria-label="U.S. public cameras and passenger services map"></div>
@@ -18,7 +18,7 @@
 <a class="inventorySource" href="https://deflock.me/" target="_blank" rel="noopener noreferrer">DeFlock public inventory ↗</a>
 <nav aria-label="Priority states"><button data-region="Missouri">Missouri</button><button data-region="Ohio">Ohio</button><button data-region="">Nationwide</button></nav>
 <div id="boroughs" hidden><label for="borough">New York area</label><select id="borough"><option value="">All areas</option></select></div>
-<label for="kind">Feed type</label><select id="kind"><option value="">All feeds</option><option value="hls">Video streams</option><option value="image">Snapshot feeds</option></select>
+<label for="kind">Feed type</label><select id="kind"><option value="">All feeds</option><option value="hls">Video streams</option><option value="image">Snapshot feeds</option><option value="publisherVideo">Video on publisher site</option></select>
 <label for="query">Find a camera</label><input id="query" type="search" placeholder="Road, intersection or city" autocomplete="off">
 <p id="summary" role="status">Loading the camera directory…</p>
 <button id="find" disabled>Find a working feed</button><p id="findStatus" role="status"></p>
@@ -56,7 +56,8 @@
 <h2>Public sources</h2><p id="directoryState"></p>
 <dl class="sourceList"><dt>Traffic cameras</dt><dd>Video streams and snapshots from public agencies</dd><dt>Public CCTV</dt><dd>Mapped cameras from <a href="https://data.austintexas.gov/d/b4k4-adkb" target="_blank" rel="noopener">Austin</a>, <a href="https://web.seattle.gov/Travelers/" target="_blank" rel="noopener">Seattle</a>, and the <a href="https://www.nps.gov/subjects/watchingwildlife/webcams.htm" target="_blank" rel="noopener">National Park Service</a>. Each publisher supplies the camera location and viewer.</dd><dt>Weather alerts</dt><dd>National Weather Service alerts at route checkpoints</dd><dt>Roadwork</dt><dd>Agency reports from nine states, including Missouri and Ohio</dd></dl>
 <h2>Passenger service sources</h2>
-<p>Amtraker supplies Amtrak positions. Metro Transit, COTA, GCRTA, Cincinnati Metro and MBTA publish local services. Position and arrival times come from the named publisher.</p>
+<p>Agency feed directory adapted from <a href="https://github.com/transitland/transitland-atlas" target="_blank" rel="noopener">Transitland Atlas</a> (CC BY 4.0) and the <a href="https://mobilitydatabase.org/" target="_blank" rel="noopener">Mobility Database</a>. Locations come from agency reports.</p>
+<p>Amtraker supplies Amtrak positions. Local agencies supply GTFS Realtime vehicle positions. Select a state and agency in Map layers. Position and arrival times come from the named publisher.</p>
 <p>Airline positions © adsb.lol contributors, ODbL 1.0. Listed routes come from adsbdb. <a href="https://www.adsb.lol/docs/open-data/api" target="_blank" rel="noopener">Flight data and license ↗</a></p>
 <h2>DeFlock inventory</h2><label for="invRegion">Reporting area</label><select id="invRegion"><option value="">United States</option></select><div class="inventory"><strong id="invCount">—</strong><span>mapped license plate readers</span></div>
 <p id="invStatus" role="status"></p><p>DeFlock totals include multiple manufacturers. The state totals layer counts OpenStreetMap nodes tagged with the manufacturer Flock Safety. The reporting area also shows how many have an ALPR tag when Geofabrik publishes that combination. Missing counts are marked unpublished.</p><div class="actions"><a href="https://deflock.me/" target="_blank" rel="noopener">DeFlock ↗</a><a href="https://taginfo.geofabrik.de/" target="_blank" rel="noopener">OSM tag statistics ↗</a></div>
@@ -64,23 +65,35 @@
 <section id="mapLayers" aria-labelledby="layersTitle" hidden>
 <header><h2 id="layersTitle">Map layers</h2><button id="closeLayers" aria-label="Close map layers">×</button></header>
 <div class="layerContent">
-<fieldset class="switchGroup"><legend>Public CCTV</legend>
-<label><i class="key cctv" aria-hidden="true"></i>Public camera feeds<input id="publicCctv" type="checkbox" aria-describedby="cctvCount" checked></label>
+<div class="layerCard">
+<fieldset class="switchGroup"><legend>Camera layers</legend>
+<label>Traffic cameras<input id="trafficFeeds" type="checkbox" checked></label>
+<label>Public CCTV<input id="publicCctv" type="checkbox" aria-describedby="cctvCount" checked></label>
 </fieldset>
 <div id="cctvTools"><p id="cctvCount" role="status">Loading camera locations…</p>
 <label for="cctvPublisher">Browse by publisher</label><div class="areaSelect"><select id="cctvPublisher"><option value="">All public CCTV</option></select><button id="browseCctv" type="button" disabled>Show feeds</button></div></div>
-<fieldset class="switchGroup"><legend>Traffic cameras</legend>
-<label>Show traffic layer<input id="trafficFeeds" type="checkbox" checked></label>
+<fieldset class="switchGroup cameraStatuses"><legend>Camera status</legend>
 <label><i class="key hls"></i>Live video<input type="checkbox" data-camera-type="hls" checked></label>
 <label><i class="key image"></i>Snapshots<input type="checkbox" data-camera-type="image" checked></label>
 <label><i class="key failed"></i>Last playback failed<input type="checkbox" data-camera-type="failed" checked></label>
 <label><i class="key link"></i>Publisher player<input type="checkbox" data-camera-type="link" checked></label>
-</fieldset><p>Colors show the published format or a playback result from this browser within the last two minutes.</p>
+</fieldset>
+<p>Icon colors show the feed type or its latest playback result. An arrow shows the reported camera direction.</p>
+</div>
+<div class="layerCard">
 <fieldset class="switchGroup"><legend>Passenger services</legend>
 <label><i class="key train">T</i>Trains<input type="checkbox" data-service="train"></label>
 <label><i class="key bus">B</i>Buses<input type="checkbox" data-service="bus"></label>
 <label><i class="key air">✈</i>Airline flights<input type="checkbox" data-service="air"></label>
 </fieldset>
+<label for="serviceState">State or district</label><select id="serviceState"><option value="">All states</option></select>
+<div class="pointLabel"><label for="serviceArea">Agency or service area</label><button id="nearArea" type="button">Use map center</button></div><div class="areaSelect"><select id="serviceArea" aria-describedby="areaCoverage"></select><button id="goArea" type="button">Show area</button></div>
+<p id="areaCoverage"></p>
+<div id="serviceReports" aria-live="polite"></div>
+<div id="serviceBoard" hidden><h3>Services in map view</h3><div id="serviceList"></div>
+<div class="pager"><button id="prevServices" aria-label="Previous services">‹</button><span id="servicePage"></span><button id="nextServices" aria-label="Next services">›</button></div></div>
+</div>
+<div class="layerCard">
 <fieldset class="switchGroup"><legend>Reader inventory</legend>
 <label><i class="key flock"></i>Flock Safety · state totals<input id="flockLayer" type="checkbox" checked></label>
 <label><i class="key usNode" aria-hidden="true"></i>Reader locations<input id="usNodesLayer" type="checkbox" aria-describedby="usNodesStatus" checked></label>
@@ -88,12 +101,7 @@
 <p id="usNodesStatus" role="status">Loading reader locations…</p>
 <details id="flockControls"><summary>Regional inventory totals</summary><label for="flockState">Reporting area</label><select id="flockState"><option value="">United States</option></select>
 <p id="flockValue"></p><p id="flockSubset"></p><p id="flockDate"></p><a href="https://deflock.me/" target="_blank" rel="noopener noreferrer">DeFlock public inventory ↗</a></details>
-
-<div class="pointLabel"><label for="serviceArea">Local service area</label><button id="nearArea" type="button">Use map center</button></div><div class="areaSelect"><select id="serviceArea" aria-describedby="areaCoverage"></select><button id="goArea" type="button">Show area</button></div>
-<p id="areaCoverage"></p>
-<div id="serviceReports" aria-live="polite"></div>
-<div id="serviceBoard" hidden><h3>Services in map view</h3><div id="serviceList"></div>
-<div class="pager"><button id="prevServices" aria-label="Previous services">‹</button><span id="servicePage"></span><button id="nextServices" aria-label="Next services">›</button></div></div>
+</div>
 </div></section>
 
 <section id="viewer" hidden aria-label="Camera viewer"><header><strong id="mediaLabel"></strong><button id="close" aria-label="Close viewer">×</button></header>
