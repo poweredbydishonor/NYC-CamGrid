@@ -16,7 +16,7 @@ const pageSize = 12;
 const count = n => n.toLocaleString('en-US');
 const coord = c => c.lat !== null && c.lon !== null;
 const textNode = (tag, text) => {const n=document.createElement(tag); n.textContent=text; return n;};
-const label = c => c.publisherVideo && c.kind==='image' ? 'Snapshot · video on FL511' : c.parkName !== undefined ? 'Park webcam' : c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
+const label = c => c.fl511Map ? (c.publisherVideo?'Video on FL511':'Camera on FL511') : c.parkName !== undefined ? 'Park webcam' : c.kind==='hls'?'Video':c.kind==='link'?'Publisher player':'Snapshot';
 
 const cameraStyle = {
   hls:{color:'#36d991',name:'Video'}, image:{color:'#ff9d45',name:'Snapshot'},
@@ -100,7 +100,9 @@ function listResults() {
   const rows=group || filtered;
   const start=page*pageSize;
   el('summary').textContent=count(rows.length)+' listed '+(rows.length===1?'view':'views')+(group?' at this location':region?' in '+region:' nationwide');
-  el('find').disabled=!rows.some(c=>c.kind!=='link') || el('kind').value==='publisherVideo';
+  const floridaOnly=rows.length>0 && rows.every(c=>c.fl511Map);
+  el('find').disabled=!floridaOnly && (!rows.some(c=>c.kind!=='link') || el('kind').value==='publisherVideo');
+  if(!cancelFind)el('find').textContent=floridaOnly?'Open an FL511 camera':'Find a working feed';
   const list=el('list'); list.replaceChildren();
   for (const c of rows.slice(start,start+pageSize)) {
     const b=textNode('button',c.name);
@@ -144,7 +146,7 @@ function chooseRegion(value) {
   const a=el('regionLink'); a.hidden=!value;
   if (value) {a.href=regions[value][1]; a.textContent='Open '+value+' agency map ↗';}
   const note=el('coverageNote');
-  const notes={Florida:'FL511 snapshots refresh every minute. Choose Watch on FL511 for the agency’s video player.',Alaska:'Alaska 511 publishes individual road snapshots. Choose a view or find a working feed.',Ohio:'OHGO publishes road snapshots and updates them about every five seconds.',Arkansas:'Additional statewide cameras are on IDrive Arkansas, courtesy of the Arkansas Department of Transportation.',
+  const notes={Florida:'Choose a camera to open the official FL511 map. Use Video on publisher site to filter for cameras that offer video.',Alaska:'Alaska 511 publishes individual road snapshots. Choose a view or find a working feed.',Ohio:'OHGO publishes road snapshots and updates them about every five seconds.',Arkansas:'Additional statewide cameras are on IDrive Arkansas, courtesy of the Arkansas Department of Transportation.',
     Wyoming:'WYDOT views without published coordinates appear in the camera list.',
     'District of Columbia':'TrafficView snapshots timed out during testing.'};
   note.textContent=notes[value]||''; note.hidden=!note.textContent;
@@ -228,7 +230,6 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
     stopVideo();
     if(stopped) return;
     const v=document.createElement('video');
-    if(c.publisherVideo && c.hasStill)v.poster='/img/'+encodeURIComponent(c.id);
     video=v;v.muted=true;v.autoplay=true;v.playsInline=true;v.controls=true;box.prepend(v);
     let lastTime=null,lastMove=performance.now(),started=false,pausedByUser=false;
     function failed(message,tryNative=false) {
@@ -282,8 +283,8 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
     hls.on(Hls.Events.MANIFEST_PARSED,start);
     hls.loadSource(url);hls.attachMedia(v);
   }
-  function publisherLink(message='Publisher player') {
-    const link=textNode('a','Open publisher player ↗');
+  function publisherLink(message='Publisher player', title='Open publisher player ↗') {
+    const link=textNode('a',title);
     link.href=c.publisher;link.target='_blank';link.rel='noopener noreferrer';box.prepend(link);
     status.textContent=message;
   }
@@ -308,18 +309,28 @@ function media(box,c,stillOnly=false,onResult=()=>{}) {
     } catch {if(stopped)return;}
     publisherLink();
   }
-  if(c.publisherVideo && box.id!=='viewMedia'){
-    const watch=textNode('a','Watch on FL511 ↗');
-    watch.className='floridaPlayer';watch.href=c.publisher;watch.target='_blank';watch.rel='noopener noreferrer';
-    box.append(watch);
+  if(c.fl511Map){
+    if(box.id==='viewMedia' && Number.isFinite(c.lat) && Number.isFinite(c.lon)){
+      const frame=document.createElement('iframe');
+      const query=new URLSearchParams({lat:c.lat,lng:c.lon,zoom:16,layers:'Cameras',size:2});
+      frame.src='https://fl511.com/Map/EmbeddedMap?'+query;
+      frame.title='FL511 traffic cameras near '+c.name;
+      frame.allowFullscreen=true;
+      frame.referrerPolicy='strict-origin-when-cross-origin';
+      box.classList.add('fl511Map');
+      box.prepend(frame);
+      status.textContent=c.publisherVideo?'Select the camera in the FL511 map, then choose Show Video if offered.':'Select the camera in the FL511 map to view its latest image.';
+    }else{
+      publisherLink('Official Florida 511 viewer','Open this camera on FL511 ↗');
+    }
   }
-  if(c.parkName !== undefined) startParkView();
+  else if(c.parkName !== undefined) startParkView();
   else if(c.kind==='image'||stillOnly) snapshots();
   else if(c.kind==='link') publisherLink();
   else playVideo(false);
   return ()=>{
     stopped=true;clearTimeout(poll);request?.abort();stopVideo();
-    if(objectURL)URL.revokeObjectURL(objectURL);box.replaceChildren();
+    if(objectURL)URL.revokeObjectURL(objectURL);box.replaceChildren();box.classList.remove('fl511Map');
   };
 }
 
@@ -330,6 +341,7 @@ function stopFinding() {
 async function findFeed() {
   if(cancelFind){closeCamera();return;}
   const videosOnly=el('kind').value==='hls',scope=group||filtered;
+  if(scope.length && scope.every(c=>c.fl511Map)){openCamera(scope[0],true);return;}
   const pool=scope.filter(c=>c.kind!=='link');
   if(!pool.length)return;
   if(patrol)el('patrol').click();
@@ -380,8 +392,8 @@ function openCamera(c,zoom=false,onResult){
   el('cameraFacing').textContent='Reported facing · '+CameraSymbols.caption(CameraSymbols.bearings({facing:c.facing}))+(c.roadDirection?' · Roadway '+c.roadDirection:'');
   el('addCameraStop').disabled=!coord(c);
   el('addCameraStop').hidden=workspaceTab!=='camera';
-  el('source').textContent=c.publisherVideo?'Watch on FL511 ↗':'Open publisher ↗';
-  el('source').classList.toggle('publisherVideo',Boolean(c.publisherVideo));
+  el('source').textContent=c.fl511Map?'Open this camera on FL511 ↗':'Open publisher ↗';
+  el('source').classList.toggle('publisherVideo',Boolean(c.fl511Map));
   el('source').href=c.publisher;el('zoom').disabled=!coord(c);
   el('pin').textContent=pins.includes(c.id)?'Pinned ✓':'Pin to wall';
   stopViewer=media(el('viewMedia'),c,false,onResult);

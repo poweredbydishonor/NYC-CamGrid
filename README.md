@@ -40,6 +40,10 @@ Open **Map layers** from Cameras, Routes or Sources. Switches control the map im
 
 A small arrow shows a reported camera bearing. Reader arrows appear at street-level zoom and the popup lists all reported bearings in compass points and degrees. Roadway travel direction is labeled separately. A camera cluster has a colored ring showing the mix of feed types. Open a feed for its playback result. Catalog entries alone cannot establish whether a physical camera is operating.
 
+### Florida cameras
+
+Choose **Florida** in the camera directory, then choose **Video on publisher site** to list FL511 cameras that advertise video. Select a camera to open FDOT’s embedded traffic map at its coordinates. Select the camera icon inside that map and choose **Show Video** when offered. **Open this camera on FL511** takes you directly to the selected camera on the official website, including when your browser blocks the embed. **Open an FL511 camera** opens the first matching entry. A pinned Florida camera keeps its official link in the wall. [FL511 Embed Map tool](https://fl511.com/Map/EmbeddedMapSetup) · [FL511 video and data access](https://fl511.com/contact)
+
 ### Public CCTV
 
 Open **Map layers → Camera layers** and enable **Public CCTV**. Choose a publisher and click **Show feeds** to see its coverage and camera list. Select a camera icon or a camera name to open the viewer. A numbered ring groups nearby cameras. Click it to zoom in or choose between views that share a location. To see this layer on its own, turn off **Traffic cameras**. Cameras listed by both sources appear once.
@@ -91,21 +95,21 @@ The panel shows miles along the road, miles remaining, and the device’s fix ti
 ## Cameras, inventory and updates
 
 - **Cameras** supports state, borough, road and feed-type filters. **Find a working feed** attempts up to eight distinct sites within the current results, checking actual playback or a decoded image. In video-only mode it looks for moving video. **Pin to wall** displays up to 12 views. **Patrol** cycles through the directory results.
-- Video playback retries temporary failures and can switch to the same camera's published snapshot. The viewer identifies fallback images and unchanged snapshots. Capture times depend on what the publisher puts in the image. Florida uses FL511’s current camera IDs. Its viewer refreshes the image every minute and offers **Watch on FL511** for cameras with an advertised video. Direct public HLS can play inside CamGrid with the same camera’s snapshot as a fallback. The feed-type menu includes **Video on publisher site**. Ohio’s public OHGO directory and Alaska’s public 511 directory supply snapshots.
+- Video playback retries temporary failures and can switch to the same camera's published snapshot. The viewer identifies fallback images and unchanged snapshots. Capture times depend on what the publisher puts in the image. Ohio’s public OHGO directory and Alaska’s public 511 directory supply snapshots.
 - **Sources → DeFlock inventory** shows aggregate counts of mapped license plate readers. Nationwide, CamGrid tries DeFlock's published count. The fallback and state inventories use OpenStreetMap ALPR-tagged nodes from Geofabrik Taginfo. The displayed source and dataset date identify what was retrieved. Public inventory data does not establish operational status. [DeFlock](https://deflock.me/) · [Geofabrik Taginfo](https://taginfo.geofabrik.de/) · [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)
 - Open feeds refresh automatically. Ohio snapshots poll every five seconds and Alaska snapshots every 30 seconds. Route conditions are checked every five minutes while the route tab is in view. Agency work-zone responses are cached for 15 minutes. The inventory is checked hourly while its tab is in view. Publishers update on their own schedules.
 - The server checks catalog directories on startup when due, then daily after a successful update. Partial refreshes retry after three hours. Each successful source replaces an individual cache file atomically. Curated regional supplements ship with the release. Failed sources retain their previous directory. Open viewers check for directory changes every minute. The cache lives in the ignored `.camgrid-cache/` directory. A stopped server resumes its checks on the next launch.
 
 ## Update the existing GitHub fork
 
-The nationwide transit and Florida camera patch applies to `poweredbydishonor/US-CamGrid` at commit `9b7ca88`, which includes the Public CCTV layer. Upload `camgrid-nationwide-transit.patch` beside `NYC_CamGrid.py` in the Codespace Explorer. From a clean `main` checkout, run the following in its terminal.
+The FL511 viewer patch applies to `poweredbydishonor/US-CamGrid` at commit `4efbc4a`, which includes the nationwide transit layers. Upload `camgrid-fl511-viewer.patch` beside `NYC_CamGrid.py` in the Codespace Explorer. From a clean `main` checkout, run the following in its terminal.
 
 ```sh
 git pull --ff-only &&
-git apply --check --index camgrid-nationwide-transit.patch &&
-git apply --index camgrid-nationwide-transit.patch &&
+git apply --check --index camgrid-fl511-viewer.patch &&
+git apply --index camgrid-fl511-viewer.patch &&
 python3 -m unittest discover -s tests &&
-git commit -m "Fix Florida camera playback and expand live transit layers" &&
+git commit -m "Open Florida cameras in the official FL511 viewer" &&
 git push origin main
 ```
 

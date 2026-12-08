@@ -26,24 +26,37 @@ class FloridaPlaybackTests(unittest.TestCase):
         view = dict(id=1234, imageUrl='/map/Cctv/1234', videoUrl=self.stream)
         return playback.map_views('fl', [dict(self.site, images=[dict(view, **params)])])
 
-    def test_state_player_uses_site_id_and_snapshot_uses_view_id(self):
-        for auth in (True, None):
-            row, = self.views(isVideoAuthRequired=auth)
+    def test_all_florida_formats_open_the_official_player(self):
+        for auth in (True, False, None):
+            cars = {}
+            playback.merge_map(cars, 'fl', self.views(isVideoAuthRequired=auth, azimuth=0))
+            row, = cars.values()
             self.assertEqual(row['publisher'], 'https://fl511.com/map#camera-71')
+            self.assertTrue(row['fl511Map'])
             self.assertTrue(row['publisherVideo'])
-            self.assertEqual((row['kind'], row['url']), ('image', 'https://fl511.com/map/Cctv/1234'))
-            self.assertEqual(row['roadDirection'], 'northbound')
-            self.assertNotIn('facing', row)
-        disabled, = self.views(isVideoAuthRequired=False, videoDisabled=True)
-        self.assertNotIn('publisherVideo', disabled)
+            self.assertEqual((row['kind'], row['url']), ('link', row['publisher']))
+            self.assertEqual((row['facing'], row['roadDirection']), ('0°', 'northbound'))
+            self.assertNotIn('still', row)
+        cars = {}
+        playback.merge_map(cars, 'fl', self.views(videoDisabled=True))
+        row, = cars.values()
+        self.assertTrue(row['fl511Map'])
+        self.assertNotIn('publisherVideo', row)
+        self.assertNotIn('facing', row)
 
-    def test_public_stream_and_snapshot_share_a_camera_and_trusted_host(self):
-        row, = self.views(isVideoAuthRequired=False, azimuth=0)
-        self.assertEqual((row['kind'], row['url'], row['facing']), ('hls', self.stream, '0°'))
-        self.assertEqual(row['still'], 'https://fl511.com/map/Cctv/1234')
-        for url in (self.stream.replace('se25', 'se26'), self.stream.replace('8200', '8201'),
-                    self.stream.replace('dis-se25.divas.cloud', 'example.org')):
-            self.assertEqual(clean_url(url), '')
+    def test_previously_bundled_hls_and_snapshot_preserve_pinned_view_id(self):
+        view, = self.views(isVideoAuthRequired=False)
+        still = 'https://fl511.com/map/Cctv/1234'
+        for old_format in (dict(kind='hls', url=self.stream, still=still), dict(kind='image', url=still)):
+            preexisting = dict(view, url=still, kind='image', id='pinned-id')
+            cameras = {'pinned-id':preexisting}
+            playback.merge_map(cameras, 'fl', [dict(view, **old_format)])
+            row, = cameras.values()
+            self.assertEqual(row['id'], 'pinned-id')
+            self.assertEqual(row['kind'], 'link')
+            self.assertEqual(row['url'], 'https://fl511.com/map#camera-71')
+            self.assertNotIn('still', row)
+        self.assertEqual(clean_url(self.stream), '')
 
     def test_old_cache_cannot_hide_the_publisher_viewer(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -57,7 +70,9 @@ class FloridaPlaybackTests(unittest.TestCase):
             playback.save(cache, 'fl', older)
             cameras = {}
             playback.apply(cameras, bundled, cache)
-            self.assertTrue(next(iter(cameras.values()))['publisherVideo'])
+            row, = cameras.values()
+            self.assertTrue(row['publisherVideo'] and row['fl511Map'])
+            self.assertEqual(row['kind'], 'link')
 
 
 class NationalTransitTests(unittest.TestCase):

@@ -50,7 +50,7 @@ ASSETS = {
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' blob: data:; "
        "connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; "
-       "frame-src https://www.youtube-nocookie.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+       "frame-src https://www.youtube-nocookie.com https://fl511.com/Map/EmbeddedMap; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 URI = re.compile(r'(?<=URI=")[^"]+(?=")')
 SECRET = secrets.token_bytes(32)
 

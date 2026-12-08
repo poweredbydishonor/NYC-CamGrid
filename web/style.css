@@ -140,7 +140,6 @@ nav button.active,button[aria-pressed=true]{background:#304352;border-color:#7ea
 .cameraGlyph::after{content:"";position:absolute;left:8px;top:8px;width:6px;height:6px;border:1.6px solid #17212b;border-radius:100%;background:#f4ffff}
 .cameraBearing{position:absolute;inset:-5px;pointer-events:none}
 .cameraBearing::before{content:"";display:block;margin:0 auto;width:7px;height:6px;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}
-.media .floridaPlayer{position:absolute;top:6px;right:6px;z-index:2;background:#102433ed;color:white;padding:4px 8px;border-radius:4px;font-size:12px}
 #source.publisherVideo{color:#a1e3e4;font-weight:650}
 @media (forced-colors:active){.layerCard .switchGroup input[type=checkbox]{appearance:auto}.layerCard .switchGroup input[type=checkbox]::after{display:none}}
 @media(max-width:740px){#mapLayers{right:8px;width:min(365px,calc(100vw - 16px))}.layerCard .switchGroup label{min-height:40px}}
@@ -148,3 +147,8 @@ nav button.active,button[aria-pressed=true]{background:#304352;border-color:#7ea
 .key:is(.hls,.image,.failed,.link,.usNode)::after{content:"";position:absolute;left:39%;top:35%;width:27%;height:35%;background:#193141;border-radius:50%}
 #list button .key:is(.hls,.image,.failed,.link){width:13px;height:10px}
 @media(min-width:1100px){body:has(#mapLayers:not([hidden])) #viewer{right:394px;top:auto;bottom:16px;width:min(420px,calc(100vw - 755px));max-height:calc(100dvh - 90px);overflow-y:auto}}
+
+.media.fl511Map{aspect-ratio:auto;grid-template-rows:minmax(0,1fr) auto;height:clamp(215px,40dvh,380px);place-items:stretch}
+.fl511Map .signal{position:static;padding:6px 9px;font:12px/1.35 system-ui,sans-serif}
+#viewer .media.fl511Map{max-height:none}
+@media(max-width:740px){#viewer .media.fl511Map{height:clamp(180px,30dvh,300px)}}

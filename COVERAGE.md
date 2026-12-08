@@ -2,7 +2,7 @@
 
 The combined directory contains 42,198 camera views. The **Public CCTV** layer has 1,452 publisher-mapped views across 26 states. Of those, 646 are new and 806 are also in the traffic directory. Browser checks on December 7, 2026 played Seattle video and displayed snapshots from Austin and Yellowstone. [Public CCTV sources and viewing instructions](README.md#public-cctv)
 
-The traffic directory in the table below contains 41,552 views across all 50 states, Washington, D.C., and Puerto Rico. Publishers list 12,428 video streams and 29,124 snapshot feeds in that directory. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
+The traffic directory in the table below contains 41,552 views across all 50 states, Washington, D.C., and Puerto Rico. CamGrid lists 12,397 direct video streams, 24,152 snapshot feeds and 5,003 FL511 publisher viewers in that directory. Counts use the camera's geographic assignment where available and the supplying agency's state for other entries. One site can publish several views.
 
 On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chromium. Within a 20-second sample window, 19 played video, 30 displayed a decoded image, and 3 returned no frame. Video required an advancing playhead and decoded frames. An image result can include a fallback snapshot, a cached image, or a publisher notice. Camera health varies over time.
 
@@ -63,9 +63,7 @@ On December 7, 2026, one camera per jurisdiction was opened in CamGrid using Chr
 
 ## Florida playback
 
-FL511 lists 5,003 camera views. Of those, 4,430 advertise video exclusively through the state’s player, another 31 publish a direct HLS URL, and 542 list snapshots alone. Each view has its FL511 image ID. Opening **Watch on FL511** selects that camera on the state map. CamGrid keeps the camera’s updating image available when direct video fails. [FL511 camera directory](https://fl511.com/list/cameras)
-
-On December 7, 2026, images decoded through the CamGrid server for cameras in all seven FDOT districts. The I-75 Alligator Alley camera returned different frames on successive checks. All 31 direct HLS endpoints returned an upstream error from the test environment, so continuous in-app Florida video remains unverified.
+FL511 lists 5,003 camera views. In the bundled directory, 4,461 advertise video through FL511 and 542 list images alone. CamGrid opens the official FL511 embed centered on each camera’s location. Select its icon in the embed, then **Show Video** when offered. The link below the viewer opens the exact site on the state map. FDOT controls availability. [FL511 traffic cameras](https://fl511.com/cctv) · [FL511 Embed Map tool](https://fl511.com/Map/EmbeddedMapSetup) · [FL511 video and data access](https://fl511.com/contact)
 
 ## Reported playback failures
 

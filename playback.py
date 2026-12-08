@@ -19,7 +19,7 @@ MAPS = {
     'wi': ('Wisconsin', '511wi.gov', ('cctv1.dot.wi.gov','cctv2.dot.wi.gov')),
     'la': ('Louisiana', 'www.511la.org', (
         'itsstreamingno.dotd.la.gov','itsstreamingbr.dotd.la.gov','itsstreamingbr2.dotd.la.gov')),
-    'fl': ('Florida', 'fl511.com', tuple(f'dis-se{i}.divas.cloud' for i in range(1, 26))),
+    'fl': ('Florida', 'fl511.com', ()),
     'ut': ('Utah', 'udottraffic.utah.gov', ()),
     'id': ('Idaho', '511.idaho.gov', ()),
     'az': ('Arizona', 'az511.gov', ()),
@@ -212,7 +212,7 @@ def merge_map(cameras, key, rows):
         sites_at[location(row)].add(row['siteId'])
     single_previous = {loc for loc, entries in previous.items() if len(entries)==1}
     for row in rows:
-        row.pop('siteId')
+        site_id = row.pop('siteId')
         row.pop('flChannel',None)
         if row['id'] in aliases:
             row['aliases'] = aliases[row['id']]
@@ -226,6 +226,12 @@ def merge_map(cameras, key, rows):
         if match:
             row.update(id=match['id'],state=match['state'],previousName=match['name'])
             old.remove(match)
+        if key == 'fl':
+            # Match old view IDs before discarding the legacy image/stream addresses.
+            site = str(site_id)
+            row['publisher'] = 'https://fl511.com/map#camera-' + site if site.isdecimal() else 'https://fl511.com/cctv'
+            row.update(kind='link', url=row['publisher'], fl511Map=True)
+            row.pop('still', None)
         cameras[row['id']] = row
 
 

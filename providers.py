@@ -18,22 +18,18 @@ SOURCES = {
     'nyc': 'https://webcams.nyctmc.org/api/cameras',
 }
 
-def florida_stream_host(host):
-    return bool(re.fullmatch(r'dis-se(?:[1-9]|1[0-9]|2[0-5])\.divas\.cloud', host or ''))
-
-
 def clean_url(value):
     if not isinstance(value, str):
         return ''
     try:
         p = urlsplit(value.strip())
-        if p.scheme != 'https' or (p.port not in (None, 443) and not (p.port == 8200 and florida_stream_host(p.hostname))) or p.username is not None or p.password is not None:
+        if p.scheme != 'https' or p.port not in (None, 443) or p.username is not None or p.password is not None:
             return ''
         if not re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z]{2,}', p.hostname or ''):
             return ''
         if re.search(r'[\\\x00-\x1f\x7f]', value) or re.search(r'(?:^|&)(?:api[-_]?key|key|token|signature)=', p.query, re.I):
             return ''
-        return urlunsplit(('https', p.hostname + (':8200' if p.port == 8200 else ''), quote(p.path, safe="/:@%+;=,()!$&'~-"), p.query, ''))
+        return urlunsplit(('https', p.hostname, quote(p.path, safe="/:@%+;=,()!$&'~-"), p.query, ''))
     except (ValueError, UnicodeError):
         return ''
 
